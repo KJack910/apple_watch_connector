@@ -55,7 +55,7 @@ public final class NativeProbeActivity extends Activity {
                     peers.addView(notify);
                     notify.setOnClickListener(v -> new android.app.AlertDialog.Builder(NativeProbeActivity.this)
                             .setTitle("Optional notification probe")
-                            .setMessage("Only the standard notification descriptor will be written. Android may request a Bluetooth bond; cancel any unexpected pairing prompt. No application data is sent or recorded. Observe for 30 seconds.")
+                            .setMessage("Only the standard notification descriptor will be written. Android may request a Bluetooth bond; cancel any unexpected pairing prompt. No application data is sent or recorded. Allow up to 35 seconds for the descriptor callback, then observe for 30 seconds. Wait for NOTIFY_SUMMARY before sharing.")
                             .setNegativeButton("Cancel", null)
                             .setPositiveButton("Observe", (dialog, which) -> transport.inspectNotifications(candidate.id(), endpoint))
                             .show());

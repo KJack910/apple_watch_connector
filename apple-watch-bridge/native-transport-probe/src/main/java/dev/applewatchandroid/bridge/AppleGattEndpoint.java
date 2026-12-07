@@ -17,4 +17,7 @@ enum AppleGattEndpoint {
     boolean matches(UUID service, UUID characteristic) {
         return this.service.equals(service) && this.characteristic.equals(characteristic);
     }
+    boolean matchesDescriptor(UUID service, UUID characteristic, UUID descriptor) {
+        return matches(service, characteristic) && CCCD.equals(descriptor);
+    }
 }

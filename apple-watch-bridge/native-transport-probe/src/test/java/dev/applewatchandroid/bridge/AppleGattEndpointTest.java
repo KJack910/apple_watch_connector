@@ -12,5 +12,8 @@ public class AppleGattEndpointTest {
         assertFalse(continuity.matches(continuity.service, nearby.characteristic));
         assertFalse(nearby.matches(continuity.service, nearby.characteristic));
         assertFalse(nearby.matches(null, nearby.characteristic));
+        assertTrue(nearby.matchesDescriptor(nearby.service, nearby.characteristic, AppleGattEndpoint.CCCD));
+        assertFalse(nearby.matchesDescriptor(continuity.service, continuity.characteristic, AppleGattEndpoint.CCCD));
+        assertFalse(nearby.matchesDescriptor(nearby.service, nearby.characteristic, null));
     }
 }

@@ -85,3 +85,23 @@ bootstrap. No pairing, activation or IDS readiness is implemented.
 Run one observation per fresh scan; export each report separately. Use the
 same Watch setup state as ANT-03. Report whether any Android or Watch pairing
 prompt appeared. Build and physical verification of ANT-04A are pending.
+
+## ANT-04A-R1 — Diagnostic callback reliability
+
+User report on Android 16 / Watch8,2 / watchOS 27.0.1: Continuity
+(extended scan) queued a CCCD write, then timed out after 12 s with
+BOND_NONE (10). Nearby (legacy scan) returned GATT_SUCCESS for its CCCD
+write; its final observation summary was not included. Different scan
+modes and single trials do not establish an endpoint-specific failure.
+The successful callback is evidence of descriptor access only, not a
+pairing transport or confirmed persistent unbonded subscription.
+
+Version 0.4.1 matches descriptor callbacks by endpoint UUIDs, descriptor
+UUID and service/characteristic instance IDs within the current GATT
+session instead of requiring Java reference identity. Logs callback
+matching, latency, notifications received before confirmation, and a
+summary on manual/lifecycle stop or disconnect. CCCD deadline is 35 s;
+observation after success remains 30 s. No application writes or
+pairing requests are introduced. Compare both endpoints in the same scan
+mode and export after NOTIFY_SUMMARY. Preserve agent-local build and
+bond-observer fixes when merging. Build and device tests are pending.
