@@ -134,3 +134,31 @@ state. Export after CONTROL_SUMMARY. If time allows repeat Continuity
 notifications at comparable RSSI. Upstream documentation still identifies
 BT_CL as the NetworkRelay bootstrap, so these checks do not constitute
 a working alternate transport. Compile, lint and device testing pending.
+
+## ANT-04C physical result and ANT-05A ordinary Android bond experiment
+
+User-reported 0.4.2 results: idle link hold completed in 45010 ms
+(scan RSSI -80 dBm), four GAP/DIS reads and four Apple descriptor reads
+all succeeded. Continuity and Nearby CCCDs were DISABLED in fresh
+connections; both Extended Properties descriptors reported RELIABLE_WRITE
+and not WRITABLE_AUXILIARIES. Bond state remained BOND_NONE. Descriptor
+properties do not authorize a characteristic write or demonstrate a
+protocol transport. The fifth optional Continuity notification repeat
+was not supplied. No PSM or alternate Apple bootstrap was discovered.
+
+Version 0.4.3 adds a separate user-confirmed Android createBond()
+experiment (ANT-05A). This deliberately tests ordinary OS bonding, not
+Apple's custom OOB procedure. It uses no concurrent GATT connection,
+requests once, observes the exact selected device via bond-state broadcasts
+and public getBondState polling, and stops after 60 seconds or a terminal
+observation. It does not intercept PINs, inject keys, approve prompts,
+retry, or remove bonds. Initial state must be BOND_NONE. A system prompt
+may temporarily obscure the activity; bounded observation survives
+onStop but closes on destroy or manual stop. Stopping observation does
+not cancel an OS bond request. The system may save a bond; remove it only
+through normal Bluetooth Settings if the owner chooses. Test last on an
+owner-controlled Watch in setup mode, not on a configured primary Watch.
+No Apple pairing, activation, BT_CL or IDS capability is claimed even
+if the system reports BONDED. The original modes remain unchanged.
+Build, lint and physical testing of 0.4.3 pending. Preserve agent-local
+build/logging fixes on integration. 

@@ -31,7 +31,7 @@ public final class NativeProbeActivity extends Activity {
         scan.setOnClickListener(v -> requestScan(false));
         Button legacy = new Button(this); legacy.setText("Scan legacy advertisements only"); layout.addView(legacy);
         legacy.setOnClickListener(v -> requestScan(true));
-        Button stop = new Button(this); stop.setText("Stop / disconnect"); layout.addView(stop);
+        Button stop = new Button(this); stop.setText("Stop observation / disconnect"); layout.addView(stop);
         stop.setOnClickListener(v -> transport.stop());
         peers = new LinearLayout(this); peers.setOrientation(LinearLayout.VERTICAL); layout.addView(peers);
         Button share = new Button(this); share.setText("Share redacted report"); layout.addView(share);
@@ -59,6 +59,16 @@ public final class NativeProbeActivity extends Activity {
                 standard.setEnabled(candidate.connectable());
                 peers.addView(standard);
                 standard.setOnClickListener(v -> confirmRead(() -> transport.inspectStandardReads(candidate.id())));
+                Button bond = new Button(NativeProbeActivity.this);
+                bond.setText("Test Android system bonding (optional)");
+                bond.setEnabled(candidate.connectable());
+                peers.addView(bond);
+                bond.setOnClickListener(v -> new android.app.AlertDialog.Builder(NativeProbeActivity.this)
+                        .setTitle("Try ordinary Android Bluetooth bonding?")
+                        .setMessage("Only use your own unpaired Watch. This requests normal Android pairing and can leave a saved system bond. Confirm only expected system prompts yourself. No Apple pairing or key import. Stop ends observation, not the OS pairing request. If needed, forget the device manually in Bluetooth Settings.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Request system bond", (dialog, which) -> transport.inspectSystemBond(candidate.id()))
+                        .show());
                 for (AppleGattEndpoint endpoint : AppleGattEndpoint.values()) {
                     Button read = new Button(NativeProbeActivity.this);
                     read.setText("Read " + endpoint + " descriptors");
@@ -108,6 +118,11 @@ public final class NativeProbeActivity extends Activity {
         if (report.length() > 20000) return;
         report.append(line).append('\n'); output.setText(report.toString());
     }
-    @Override protected void onStop() { transport.stop(); super.onStop(); }
+    @Override protected void onStop() {
+        // Android's own pairing dialog may temporarily cover the activity.
+        // Keep only the bounded bond observer alive; all other operations stop.
+        if (!transport.systemBondObservationActive()) transport.stop();
+        super.onStop();
+    }
     @Override protected void onDestroy() { transport.close(); super.onDestroy(); }
 }

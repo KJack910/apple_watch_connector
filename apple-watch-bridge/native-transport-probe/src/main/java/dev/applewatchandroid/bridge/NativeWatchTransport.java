@@ -26,6 +26,8 @@ interface NativeWatchTransport extends AutoCloseable {
     void inspectLinkHold(int candidateId);
     void inspectStandardReads(int candidateId);
     void inspectEndpointReads(int candidateId, AppleGattEndpoint endpoint);
+    void inspectSystemBond(int candidateId);
+    boolean systemBondObservationActive();
     void stop();
     @Override void close();
 }
