@@ -162,3 +162,44 @@ No Apple pairing, activation, BT_CL or IDS capability is claimed even
 if the system reports BONDED. The original modes remain unchanged.
 Build, lint and physical testing of 0.4.3 pending. Preserve agent-local
 build/logging fixes on integration. 
+
+## ANT-05A physical result — transport decision gate (2026-12-07)
+
+Owner-reported Android 16/API 36, Watch8,2 / watchOS 27.0.1, Strategy 4.
+The standard Android createBond() request at scan RSSI -39 dBm was queued,
+BOND_NONE was observed at 38 ms, BOND_BONDING at 89 ms, and BOND_NONE at
+30261 ms; the summary completed at 30273 ms with no bond. This establishes
+that one ordinary bonding attempt did not complete, not why it failed.
+Whether either device displayed a system pairing prompt is not reported.
+A separate Continuity observation (0.4.2, -49 dBm) ended by
+USER_OR_LIFECYCLE_STOP at 5860 ms; it is not a completed CCCD trial.
+
+The known Strategy 4 path in upstream README, HalTransportSession and
+the modern pairing transport uses BT_CL before the authenticated pairing
+and OOB handoff. HalGattServer additionally services peer ATT requests,
+but this is ancillary and is not a replacement for BT_CL. Public Android
+CoC requires an actual remote PSM; no Watch pairing PSM has been
+established. Do not equate GATT UUIDs, fixed CIDs and PSMs or assume a
+NearBy subscription establishes a pairing stream.
+
+Next evidence gate: use the existing 0.4.3 APK, optionally capture a
+single owner-controlled attempt with Android's documented Bluetooth
+HCI snoop/bugreport diagnostics. No root, bootloader unlock, packet
+injection, changed authentication or additional APK is needed.
+https://source.android.com/docs/core/connect/bluetooth/verifying_debugging
+Collect only a locally sanitized timeline: connection transport,
+pairing request/response present or absent, pairing failure code if
+present, disconnection reason, any BT_CL channel activity (direction,
+counts only), and whether a confirmation prompt appeared. A missing
+packet in a filtered/incomplete trace is not proof of absence. Do not
+publish raw snoop logs, bugreports, identifiers, packet bodies, PINs,
+keys, or unrelated devices. Disable diagnostic logging after collection.
+If the phone vendor omits usable data, record the capture as unavailable.
+
+Do not schedule additional APK iterations until a documented or
+observed authorized bootstrap candidate changes the architecture.
+A possible public GATT server can serve ancillary ATT traffic but
+cannot expose arbitrary fixed L2CAP CIDs. An eventual alternative must
+demonstrate bidirectional protocol compatibility and a legitimate
+authenticated OS bonding path before claiming readiness. The current
+probe is useful for diagnostics; production pairing remains unsupported.
