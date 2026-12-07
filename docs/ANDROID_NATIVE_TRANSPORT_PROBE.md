@@ -58,3 +58,30 @@ Availability is not evidence of success. In particular no generic PSM,
 GATT characteristic, or system bond is represented as an Apple bootstrap.
 There is no production integration or authenticated IDS channel at this stage.
 No production HAL, Companion, or root/USB backend has been modified.
+
+## ANT-04A — Notification endpoint diagnostic (not a pairing transport)
+
+Two physical ANT-03 inventories reported FE25 Strategy 4, successful BLE
+connection and five services (seven characteristics, five descriptors) in
+both extended and legacy scan modes on Android API 36 / watchOS 27.0.1.
+This is user-reported hardware evidence, not an automated hardware test.
+NanoRegistry was not observed; Continuity and Nearby each advertised
+WRITE, NOTIFY and extended properties. These UUID pairs are also used by
+upstream StockBluetoothReconnectProbe, which requires an existing bond.
+
+Version 0.4.0 adds two explicitly selected notification observation modes.
+Each run targets only one exact service/characteristic pair and its standard
+CCCD. It records local registration, request status, descriptor callback,
+notification counts and lengths, and OS bond state. A successful descriptor
+callback is distinct from a local registration or queued request. The
+connection is bounded to 12 seconds for CCCD completion and 30 seconds
+of observation thereafter; stopping or leaving the activity closes it.
+No application characteristic writes, guessed packets, PINs, key material,
+addresses or notification payloads. The default inventory mode stays read-only.
+Cancel unexpected system pairing prompts. A successful subscription, or even
+an unsolicited notification, does not prove a bidirectional Apple pairing
+bootstrap. No pairing, activation or IDS readiness is implemented.
+
+Run one observation per fresh scan; export each report separately. Use the
+same Watch setup state as ANT-03. Report whether any Android or Watch pairing
+prompt appeared. Build and physical verification of ANT-04A are pending.

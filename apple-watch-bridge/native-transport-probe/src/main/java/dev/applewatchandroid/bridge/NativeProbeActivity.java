@@ -24,7 +24,7 @@ public final class NativeProbeActivity extends Activity {
         scroll.addView(layout);
         setContentView(scroll);
         TextView info = new TextView(this);
-        info.setText("Stock Android · Discovery and GATT inventory only. Select your own Watch. No pairing or writes.");
+        info.setText("Stock Android · Discovery, GATT inventory and optional notification observation. Select only your own Watch. No application payload writes.");
         layout.addView(info);
         Button scan = new Button(this); scan.setText("Scan for 15 seconds"); layout.addView(scan);
         scan.setOnClickListener(v -> requestScan(false));
@@ -48,6 +48,18 @@ public final class NativeProbeActivity extends Activity {
                 choose.setEnabled(candidate.connectable());
                 peers.addView(choose);
                 choose.setOnClickListener(v -> transport.inspect(candidate.id()));
+                for (AppleGattEndpoint endpoint : AppleGattEndpoint.values()) {
+                    Button notify = new Button(NativeProbeActivity.this);
+                    notify.setText("Observe " + endpoint + " notifications");
+                    notify.setEnabled(candidate.connectable());
+                    peers.addView(notify);
+                    notify.setOnClickListener(v -> new android.app.AlertDialog.Builder(NativeProbeActivity.this)
+                            .setTitle("Optional notification probe")
+                            .setMessage("Only the standard notification descriptor will be written. Android may request a Bluetooth bond; cancel any unexpected pairing prompt. No application data is sent or recorded. Observe for 30 seconds.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Observe", (dialog, which) -> transport.inspectNotifications(candidate.id(), endpoint))
+                            .show());
+                }
             }
             @Override public void onReport(String line) { log(line); }
         });

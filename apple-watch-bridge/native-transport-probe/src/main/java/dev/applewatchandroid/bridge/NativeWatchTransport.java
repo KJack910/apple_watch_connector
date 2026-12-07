@@ -22,6 +22,7 @@ interface NativeWatchTransport extends AutoCloseable {
     // All operations and observer callbacks are serialized on the owning thread.
     void scan(boolean legacyOnly);
     void inspect(int candidateId);
+    void inspectNotifications(int candidateId, AppleGattEndpoint endpoint);
     void stop();
     @Override void close();
 }
