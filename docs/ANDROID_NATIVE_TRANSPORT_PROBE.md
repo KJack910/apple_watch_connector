@@ -1,0 +1,43 @@
+# Android native transport probe — milestone ANT-01
+
+Status: experimental source patch; no APK or physical result yet. The goal is to establish evidence for the built-in controller on stock Android, without HCI/HAL access. No change to production Bridge, USB mode, signing or Companion IPC.
+
+## Build and run
+
+From the repository root, after applying the patch:
+
+```sh
+cd apple-watch-bridge
+./gradlew :native-transport-probe:testDebugUnitTest :native-transport-probe:lintDebug :native-transport-probe:assembleDebug
+```
+
+Install `native-transport-probe/build/outputs/apk/debug/native-transport-probe-debug.apk` with the normal package installer (or optional ADB install; not a runtime dependency). Android 13+, SDK 36 build environment. Open Watch Native Probe, grant Nearby devices access, turn Bluetooth on normally, and scan in foreground. Select only your own Watch in setup mode if available; do not erase a paired device just for this probe. Share the report using the explicit share control, after reviewing it. The report has no address, raw advertisement, PIN, keys, or characteristic values; model/version and service UUIDs may still reveal device capabilities. Stop closes GATT and scanning; leaving the activity stops both.
+
+`neverForLocation` may filter some BLE advertisements on Android. A negative scan is not proof of protocol absence. Record model/OS manually if desired; test with normal Bluetooth accessories attached as a coexistence control. The module observes only FE25 candidates decoded by the existing `HciCodec`; legacy advertisements that upstream does not decode are not covered. No invented PSMs or fixed-CID attempts, no privileged permissions, no hidden APIs.
+
+## Evidence gates
+
+| Gate | Required observation | Status |
+|---|---|---|
+| A | FE25 candidate reported by public scanner | Unverified on hardware |
+| B | Actual GATT connected callback | Unverified |
+| C | Service/characteristic inventory returned | Unverified |
+| D | Documented or observed alternate bidirectional bootstrap | Not implemented |
+| E | User-authorized durable system bond accepted by Watch | Not implemented |
+| F | Authenticated IDS plus activation and reconnect | Not implemented |
+
+A successful GATT inventory does not imply D, E or F. Strategy 3 also depends on fixed CID BT_CL, so the existing legacy flow is not a complete workaround. A public L2CAP CoC socket accepts a PSM, not a fixed CID. Do not equate the two or expose a false ready state. Study `docs/EXPERIMENTAL_LEGACY_PAIRING.md`, `docs/MACOS_PAIRING_TRANSPORT_FINDINGS.md`, `docs/NO_ROOT_USB.md` and the existing `BluetoothController` interface before proposing a next transport. A confirmed alternate endpoint, if found, can be integrated above the raw packet transport rather than masquerading as a controller.
+
+## Validation boundaries
+
+Unit tests exercise state transitions, stale epochs and the upstream FE25 physical fixture. Android compilation, lint, upstream JVM test integration and real hardware remain to be run. No root/USB/bootloader changes are required to run the intended probe.
+
+## ANT-02 — GATT endpoint evidence
+
+Version 0.2.0 records service, characteristic and descriptor UUIDs, decodes characteristic property flags and identifies the documented legacy NanoRegistry service/control combination. A writable property is only an advertisement, not proof of write authorization or protocol compatibility. No attribute values are accessed, no PSM is guessed, and no bond is requested. Inventory is capped at 128 rows, totals are retained, and the GATT link is released after inventory. Extended scanning is requested only when supported, batch callbacks are handled, and a fresh scan resets the report. A separate legacy-only button allows a controlled comparison.
+
+Physical acceptance: with an owner-controlled Watch in setup mode, capture the redacted report. Record whether the scan, GATT discovery and the NanoRegistry inventory are observed. Test both a modern and a legacy Watch if available. Compare the output with `docs/EXPERIMENTAL_LEGACY_PAIRING.md`; neither the legacy control characteristic nor a generic writable GATT characteristic establishes a substitute for BT_CL. An absent endpoint is not proof of its absence in every mode or OS version. No pairing or IDS claim is made.
+
+Android SDK references: [BluetoothDevice](https://developer.android.com/reference/android/bluetooth/BluetoothDevice) (CoC uses a PSM), [Bluetooth permissions](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions) (`neverForLocation` may filter advertisements). The probe intentionally keeps that privacy restriction.
+
+The branch-scoped `Android native probe` GitHub Actions workflow builds the isolated debug APK, executes its JVM tests and lint, and uploads the APK only on success. It requires Actions enabled on the fork. It has read-only repository permissions, does not use signing secrets, and does not build the production Bridge. CI has not yet been executed.
