@@ -105,3 +105,32 @@ observation after success remains 30 s. No application writes or
 pairing requests are introduced. Compare both endpoints in the same scan
 mode and export after NOTIFY_SUMMARY. Preserve agent-local build and
 bond-observer fixes when merging. Build and device tests are pending.
+
+## ANT-04C — Controlled ATT and link baseline
+
+User reports for 0.4.1 (same extended scan): Continuity at -70 dBm
+disconnected with decimal status 22 after 33331 ms without a CCCD callback;
+Nearby at -36 dBm confirmed its CCCD at 58 ms and completed a 30 s
+observation with zero notifications and BOND_NONE. This is evidence for
+unbonded Nearby CCCD access, not an application data channel. AOSP
+identifies 22 (0x16) as local-host termination; the underlying cause is
+not established. The different RSSI values confound comparison.
+
+Version 0.4.2 adds a 45-second idle BLE/GATT hold following inventory, four
+standard GAP/DIS characteristic reads, and separate read-only CCCD and
+Extended Properties descriptor checks for the two exact Apple endpoints.
+Operations are serialized and time-bounded; security errors terminate the
+read sequence and no application values are recorded. Only the standard
+descriptor bit classifications and read lengths are reported. A fresh
+session CCCD read is not a readback of an earlier connection's CCCD write.
+The ordinary notification modes remain available; actual CCCD response
+latency is retained separately from observation duration. Screen remains
+on while the probe activity is visible. No bond initiation, guessed PSMs,
+or application writes. Cancel unexpected pairing prompts.
+
+Run LINK_HOLD, STANDARD_READS, and each ENDPOINT_READS separately from
+fresh scans in the same scan mode, with devices close and unchanged setup
+state. Export after CONTROL_SUMMARY. If time allows repeat Continuity
+notifications at comparable RSSI. Upstream documentation still identifies
+BT_CL as the NetworkRelay bootstrap, so these checks do not constitute
+a working alternate transport. Compile, lint and device testing pending.

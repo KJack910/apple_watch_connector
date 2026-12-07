@@ -36,6 +36,14 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
     private long notificationBytes;
     private long cccdStartedAt;
     private int earlyNotifications;
+    private long cccdLatencyMs = -1;
+    private enum ControlMode { LINK_HOLD, STANDARD_READS, ENDPOINT_READS }
+    private ControlMode controlMode;
+    private AppleGattEndpoint controlEndpoint;
+    private java.util.ArrayDeque<GattReadPlan.Step> readQueue = new java.util.ArrayDeque<>();
+    private GattReadPlan.Step activeRead;
+    private long controlStartedAt, readStartedAt;
+    private int readSuccess, readFailure;
     AndroidStockWatchTransport(Context context, Observer observer) {
         this.context = context.getApplicationContext();
         this.observer = observer;
@@ -58,7 +66,9 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
     private void releaseLink() {
         BluetoothGatt old = link; link = null;
         pendingCccd = null; subscriptionConfirmed = false; notificationEndpoint = null;
-        notificationCount = 0; notificationBytes = 0; cccdStartedAt = 0; earlyNotifications = 0;
+        notificationCount = 0; notificationBytes = 0; cccdStartedAt = 0; earlyNotifications = 0; cccdLatencyMs = -1;
+        controlMode = null; controlEndpoint = null; activeRead = null; readQueue.clear();
+        controlStartedAt = 0; readStartedAt = 0; readSuccess = 0; readFailure = 0;
         if (old != null) {
             try { old.disconnect(); } catch (RuntimeException ignored) { }
             try { old.close(); } catch (RuntimeException ignored) { }
@@ -66,13 +76,14 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
     }
     @Override public void stop() {
         if (link != null && notificationEndpoint != null) reportSubscription(link, "USER_OR_LIFECYCLE_STOP");
+        if (link != null && controlMode != null) reportControl(link, "USER_OR_LIFECYCLE_STOP");
         evidence.begin(ProbeEvidence.Stage.STOPPED); main.removeCallbacksAndMessages(null);
         stopScan(); releaseLink(); candidates.clear(); observer.onCandidatesCleared(); log("STOPPED; watchReady=false");
     }
     @Override public void scan(boolean legacyOnly) {
         stop();
         if (closed) return;
-        log("milestone=ANT-04A-R1; probeVersion=0.4.1; androidRelease=" + android.os.Build.VERSION.RELEASE + "; androidApi=" + android.os.Build.VERSION.SDK_INT + "; watchReady=false; pairing=NOT_IMPLEMENTED");
+        log("milestone=ANT-04C; probeVersion=0.4.2; androidRelease=" + android.os.Build.VERSION.RELEASE + "; androidApi=" + android.os.Build.VERSION.SDK_INT + "; watchReady=false; pairing=NOT_IMPLEMENTED");
         for (Capability capability : Capability.values()) log("CAPABILITY " + capability + "=" + NativeWatchTransport.availability(capability));
         long token = evidence.begin(ProbeEvidence.Stage.SCANNING);
         try {
@@ -125,11 +136,20 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
         log(label + " · RSSI=" + result.getRssi() + " · connectable=" + result.isConnectable());
         observer.onCandidate(candidates.get(device));
     }
-    @Override public void inspect(int candidateId) { inspectInternal(candidateId, null); }
+    @Override public void inspect(int candidateId) { inspectInternal(candidateId, null, null, null); }
     @Override public void inspectNotifications(int candidateId, AppleGattEndpoint endpoint) {
-        inspectInternal(candidateId, java.util.Objects.requireNonNull(endpoint));
+        inspectInternal(candidateId, java.util.Objects.requireNonNull(endpoint), null, null);
     }
-    private void inspectInternal(int candidateId, AppleGattEndpoint endpoint) {
+    @Override public void inspectLinkHold(int candidateId) {
+        inspectInternal(candidateId, null, ControlMode.LINK_HOLD, null);
+    }
+    @Override public void inspectStandardReads(int candidateId) {
+        inspectInternal(candidateId, null, ControlMode.STANDARD_READS, null);
+    }
+    @Override public void inspectEndpointReads(int candidateId, AppleGattEndpoint endpoint) {
+        inspectInternal(candidateId, null, ControlMode.ENDPOINT_READS, java.util.Objects.requireNonNull(endpoint));
+    }
+    private void inspectInternal(int candidateId, AppleGattEndpoint endpoint, ControlMode mode, AppleGattEndpoint readEndpoint) {
         if (closed || !permitted()) return;
         BluetoothDevice device = null;
         Candidate selected = null;
@@ -138,8 +158,9 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
         }
         if (device == null || !selected.connectable()) { log("CANDIDATE_UNAVAILABLE_OR_NOT_CONNECTABLE"); return; }
         stop(); long token = evidence.begin(ProbeEvidence.Stage.CONNECTING);
-        notificationEndpoint = endpoint;
-        log("CONNECTING selected candidate; mode=" + (endpoint == null ? "INVENTORY_ONLY" : endpoint));
+        notificationEndpoint = endpoint; controlMode = mode; controlEndpoint = readEndpoint;
+        log("CONNECTING selected candidate; mode=" + (mode != null ? mode : endpoint == null ? "INVENTORY_ONLY" : endpoint)
+                + "; scanRssi=" + selected.rssi());
         try {
             link = device.connectGatt(context, false, new BluetoothGattCallback() {
                 @Override public void onConnectionStateChange(BluetoothGatt g, int status, int state) {
@@ -148,6 +169,8 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
                         if (status != BluetoothGatt.GATT_SUCCESS || state == BluetoothProfile.STATE_DISCONNECTED) {
                             if (notificationEndpoint != null) {
                                 finishSubscription(token, g, "LINK_FAILED_status=" + status + "_state=" + state);
+                            } else if (controlMode != null) {
+                                finishControl(token, g, "LINK_FAILED_status=" + status + "_state=" + state);
                             } else fail(token, "LINK_FAILED status=" + status + " state=" + state);
                             return;
                         }
@@ -160,6 +183,22 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
                 }
                 @Override public void onServicesDiscovered(BluetoothGatt g, int status) {
                     main.post(() -> inventory(token, g, status));
+                }
+                @Override public void onCharacteristicRead(BluetoothGatt g, BluetoothGattCharacteristic characteristic, byte[] value, int status) {
+                    int length = value.length;
+                    main.post(() -> readResult(token, g, characteristic, null, status, length, "NOT_DECODED"));
+                }
+                @Override public void onDescriptorRead(BluetoothGatt g, BluetoothGattDescriptor descriptor, int status, byte[] value) {
+                    BluetoothGattCharacteristic characteristic = descriptor.getCharacteristic();
+                    int length = value.length;
+                    // Only the two standardized descriptor bit fields are interpreted, no raw bytes retained.
+                    String decoded = "NOT_DECODED";
+                    if (status == BluetoothGatt.GATT_SUCCESS && characteristic != null && characteristic.getService() != null) {
+                        var step = new GattReadPlan.Step("callback", characteristic.getService().getUuid(), characteristic.getUuid(), descriptor.getUuid());
+                        decoded = GattReadPlan.descriptorState(step, value);
+                    }
+                    String classification = decoded;
+                    main.post(() -> readResult(token, g, characteristic, descriptor, status, length, classification));
                 }
                 @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor descriptor, int status) {
                     main.post(() -> descriptorResult(token, g, descriptor, status));
@@ -189,13 +228,88 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
             log(inventory.summary());
             for (String line : inventory.lines()) log(line);
             main.removeCallbacksAndMessages(null);
-            if (notificationEndpoint == null) {
+            if (controlMode != null) {
+                startControl(token, g);
+            } else if (notificationEndpoint == null) {
                 log("INVENTORY_ONLY; no attribute values read or written; fixed CID unavailable via public SDK");
                 releaseLink();
             } else {
                 startSubscription(token, g);
             }
         } catch (RuntimeException e) { fail(token, "INVENTORY_ERROR " + e.getClass().getSimpleName()); }
+    }
+    private void startControl(long token, BluetoothGatt g) {
+        controlStartedAt = android.os.SystemClock.elapsedRealtime();
+        log("CONTROL_START mode=" + controlMode + "; endpoint=" + controlEndpoint + "; applicationPayloadWrites=false");
+        if (controlMode == ControlMode.LINK_HOLD) {
+            // No ATT read/write, no MTU or connection-parameter request.
+            main.postDelayed(() -> finishControl(token, g, "HOLD_COMPLETE"), 45000);
+            return;
+        }
+        readQueue.addAll(controlMode == ControlMode.STANDARD_READS
+                ? GattReadPlan.standardReads() : GattReadPlan.endpointReads(controlEndpoint));
+        nextRead(token, g);
+    }
+    private void nextRead(long token, BluetoothGatt g) {
+        if (!evidence.current(token) || g != link || controlMode == null) return;
+        if (!permitted()) { finishControl(token, g, "PERMISSION_DENIED"); return; }
+        GattReadPlan.Step step = readQueue.poll();
+        if (step == null) { finishControl(token, g, "READ_SEQUENCE_COMPLETE"); return; }
+        activeRead = step;
+        try {
+            BluetoothGattService service = g.getService(step.service());
+            BluetoothGattCharacteristic characteristic = service == null ? null : service.getCharacteristic(step.characteristic());
+            BluetoothGattDescriptor descriptor = characteristic == null || step.descriptor() == null
+                    ? null : characteristic.getDescriptor(step.descriptor());
+            if (characteristic == null || (step.descriptor() != null && descriptor == null)
+                    || (step.descriptor() == null && (characteristic.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) == 0)) {
+                log("READ_SKIPPED target=" + step.label() + "; unavailable=true");
+                readFailure++; activeRead = null; main.post(() -> nextRead(token, g)); return;
+            }
+            readStartedAt = android.os.SystemClock.elapsedRealtime();
+            boolean queued = step.descriptor() == null ? g.readCharacteristic(characteristic) : g.readDescriptor(descriptor);
+            log("READ_REQUEST target=" + step.label() + "; queued=" + queued);
+            if (!queued) { readFailure++; finishControl(token, g, "READ_NOT_QUEUED"); return; }
+            main.postDelayed(() -> {
+                if (evidence.current(token) && g == link && activeRead == step) {
+                    readFailure++; finishControl(token, g, "READ_CALLBACK_TIMEOUT_" + step.label());
+                }
+            }, 35000);
+        } catch (RuntimeException error) {
+            readFailure++; finishControl(token, g, "READ_ERROR_" + error.getClass().getSimpleName());
+        }
+    }
+    private void readResult(long token, BluetoothGatt g, BluetoothGattCharacteristic characteristic,
+                            BluetoothGattDescriptor descriptor, int status, int length, String classification) {
+        if (!evidence.current(token) || g != link || activeRead == null || characteristic == null
+                || characteristic.getService() == null) return;
+        GattReadPlan.Step step = activeRead;
+        if (!step.matches(characteristic.getService().getUuid(), characteristic.getUuid(),
+                descriptor == null ? null : descriptor.getUuid())) {
+            log("READ_CALLBACK_MISMATCH target=" + step.label() + "; status=" + status); return;
+        }
+        activeRead = null;
+        if (status == BluetoothGatt.GATT_SUCCESS) readSuccess++; else readFailure++;
+        log("READ_RESULT target=" + step.label() + "; status=" + status
+                + "; elapsedMs=" + (android.os.SystemClock.elapsedRealtime() - readStartedAt)
+                + "; length=" + (status == BluetoothGatt.GATT_SUCCESS ? length : -1)
+                + "; descriptorState=" + classification + "; payloadLogged=false");
+        if (GattReadPlan.securityStatus(status)) { finishControl(token, g, "SECURITY_REQUIRED"); return; }
+        main.post(() -> nextRead(token, g));
+    }
+    private void finishControl(long token, BluetoothGatt g, String result) {
+        if (!evidence.current(token) || g != link || controlMode == null) return;
+        reportControl(g, result);
+        main.removeCallbacksAndMessages(null); releaseLink();
+    }
+    private void reportControl(BluetoothGatt g, String result) {
+        int bond = -1;
+        try { if (permitted()) bond = g.getDevice().getBondState(); } catch (RuntimeException ignored) { }
+        long elapsed = controlStartedAt == 0 ? -1 : android.os.SystemClock.elapsedRealtime() - controlStartedAt;
+        log("CONTROL_SUMMARY mode=" + controlMode + "; endpoint=" + controlEndpoint
+                + "; result=" + result + "; elapsedMs=" + elapsed + "; readSuccess=" + readSuccess
+                + "; readFailure=" + readFailure + "; systemBondState=" + bond
+                + "; bootstrap=UNVERIFIED; watchReady=false; applicationPayloadWrites=false");
     }
     private void startSubscription(long token, BluetoothGatt g) {
         if (!evidence.current(token) || g != link || !permitted()) return;
@@ -234,6 +348,7 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
                 + "; matches=" + matches + "; sameObject=" + (d == pendingCccd) + "; elapsedMs=" + elapsed);
         if (!matches) return;
         pendingCccd = null;
+        cccdLatencyMs = elapsed;
         subscriptionConfirmed = status == BluetoothGatt.GATT_SUCCESS;
         log("CCCD_RESULT endpoint=" + notificationEndpoint + "; status=" + status + "; confirmed=" + subscriptionConfirmed);
         if (!subscriptionConfirmed) { finishSubscription(token, g, "CCCD_REJECTED"); return; }
@@ -261,7 +376,7 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
         try { if (permitted()) bond = g.getDevice().getBondState(); } catch (RuntimeException ignored) { }
         log("NOTIFY_SUMMARY endpoint=" + notificationEndpoint + "; result=" + result
                 + "; cccdConfirmed=" + subscriptionConfirmed + "; events=" + notificationCount
-                + "; earlyEvents=" + earlyNotifications + "; bytes=" + notificationBytes + "; systemBondState=" + bond
+                + "; earlyEvents=" + earlyNotifications + "; cccdLatencyMs=" + cccdLatencyMs + "; bytes=" + notificationBytes + "; systemBondState=" + bond
                 + "; bootstrap=UNVERIFIED; watchReady=false; applicationPayloadWrites=false");
     }
     private void fail(long token, String reason) {

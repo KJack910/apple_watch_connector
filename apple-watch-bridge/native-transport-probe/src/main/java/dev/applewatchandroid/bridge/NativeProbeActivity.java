@@ -17,6 +17,7 @@ public final class NativeProbeActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         ScrollView scroll = new ScrollView(this);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -48,7 +49,22 @@ public final class NativeProbeActivity extends Activity {
                 choose.setEnabled(candidate.connectable());
                 peers.addView(choose);
                 choose.setOnClickListener(v -> transport.inspect(candidate.id()));
+                Button hold = new Button(NativeProbeActivity.this);
+                hold.setText("Hold BLE link — 45 seconds");
+                hold.setEnabled(candidate.connectable());
+                peers.addView(hold);
+                hold.setOnClickListener(v -> transport.inspectLinkHold(candidate.id()));
+                Button standard = new Button(NativeProbeActivity.this);
+                standard.setText("Read standard GATT controls");
+                standard.setEnabled(candidate.connectable());
+                peers.addView(standard);
+                standard.setOnClickListener(v -> confirmRead(() -> transport.inspectStandardReads(candidate.id())));
                 for (AppleGattEndpoint endpoint : AppleGattEndpoint.values()) {
+                    Button read = new Button(NativeProbeActivity.this);
+                    read.setText("Read " + endpoint + " descriptors");
+                    read.setEnabled(candidate.connectable());
+                    peers.addView(read);
+                    read.setOnClickListener(v -> confirmRead(() -> transport.inspectEndpointReads(candidate.id(), endpoint)));
                     Button notify = new Button(NativeProbeActivity.this);
                     notify.setText("Observe " + endpoint + " notifications");
                     notify.setEnabled(candidate.connectable());
@@ -64,6 +80,12 @@ public final class NativeProbeActivity extends Activity {
             @Override public void onReport(String line) { log(line); }
         });
         log("SDK=" + android.os.Build.VERSION.SDK_INT + "; watchReady=false; pairing=NOT_IMPLEMENTED");
+    }
+    private void confirmRead(Runnable action) {
+        new android.app.AlertDialog.Builder(this).setTitle("Read-only GATT controls")
+                .setMessage("No application messages or writes. Android may request a bond for protected attributes; cancel unexpected prompts. Wait for CONTROL_SUMMARY.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Read", (dialog, which) -> action.run()).show();
     }
     private boolean permitted() {
         for (String p : PERMISSIONS) if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) return false;
