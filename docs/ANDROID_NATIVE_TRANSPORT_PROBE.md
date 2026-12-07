@@ -41,3 +41,20 @@ Physical acceptance: with an owner-controlled Watch in setup mode, capture the r
 Android SDK references: [BluetoothDevice](https://developer.android.com/reference/android/bluetooth/BluetoothDevice) (CoC uses a PSM), [Bluetooth permissions](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions) (`neverForLocation` may filter advertisements). The probe intentionally keeps that privacy restriction.
 
 The branch-scoped `Android native probe` GitHub Actions workflow builds the isolated debug APK, executes its JVM tests and lint, and uploads the APK only on success. It requires Actions enabled on the fork. It has read-only repository permissions, does not use signing secrets, and does not build the production Bridge. CI has not yet been executed.
+
+## ANT-03 — Native transport boundary
+
+The diagnostic application now depends on an Android-independent
+`NativeWatchTransport` contract. `AndroidStockWatchTransport` owns the scanner,
+GATT client, callback epochs, timeouts, and candidate-to-device mapping.
+The activity owns permissions, selection and report presentation only.
+The public observer receives a local candidate ID, label, RSSI and connectability,
+not a MAC address or raw advertisement. Non-connectable observations cannot
+start a GATT inspection. Old candidate IDs are not reused between scans.
+
+The capability registry distinguishes public SDK operations, operations
+requiring peer evidence, and operations not exposed by the public SDK.
+Availability is not evidence of success. In particular no generic PSM,
+GATT characteristic, or system bond is represented as an Apple bootstrap.
+There is no production integration or authenticated IDS channel at this stage.
+No production HAL, Companion, or root/USB backend has been modified.
