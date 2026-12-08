@@ -509,3 +509,29 @@ test. Keep CDM as optional lifecycle metadata. No new pairing APK
 until evidence establishes a peer-compatible transport supported by
 the public SDK, and an authorized authentication path. Existing
 supported controller paths remain unchanged.
+
+
+## ANT-09B — local secure LE CoC allocation control
+
+A separate explicitly selected local SDK control, not a Watch transport.
+"Check local LE CoC allocation" stops existing probe operations, calls
+BluetoothAdapter.listenUsingL2capChannel() off the UI thread, checks
+the returned dynamic PSM range, and closes the socket immediately.
+No accept, outbound connection, advertisement, payload or bond request.
+No PSM value, remote identifiers or error text exported. Success is
+LOCAL_COC_SUMMARY result=ALLOCATED_AND_CLOSED. Permission denial,
+Bluetooth unavailable, allocation/close failure and unexpected PSM
+are distinct observations. No additional permissions, no version bump;
+the separate ANT-09B marker identifies this control.
+
+Success establishes local allocation only, not a usable remote endpoint,
+bidirectional transport, peer authentication, or Apple Watch pairing.
+A neutral consenting peer is required for subsequent end-to-end testing,
+and actual Watch endpoint evidence is still required independently.
+Build and physical validation pending. Existing ANT-08A hardware
+result and ANT-09A offline model remain unchanged.
+
+References:
+https://developer.android.com/reference/android/bluetooth/BluetoothAdapter
+https://developer.android.com/reference/android/bluetooth/BluetoothServerSocket
+https://developer.android.com/reference/android/bluetooth/BluetoothDevice

@@ -39,6 +39,25 @@ public final class NativeProbeActivity extends Activity {
                 runOnUiThread(() -> { if (!isDestroyed()) { log(message); coreCheck.setEnabled(true); } });
             }, "offline-pairing-core-check").start();
         });
+        Button localCoc = new Button(this); localCoc.setText("Check local LE CoC allocation"); layout.addView(localCoc);
+        localCoc.setOnClickListener(v -> {
+            if (association.active()) { log("ASSOCIATION_PENDING; finish system chooser first"); return; }
+            if (!permitted()) { log("LOCAL_COC_SUMMARY result=PERMISSION_DENIED; watchReady=false"); return; }
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Check local LE CoC allocation?")
+                    .setMessage("Opens and immediately closes a secure local Bluetooth server socket. No selected peer, advertising, accepted connections, bond request or application messages. This is not an Apple Watch pairing test.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Check", (dialog, which) -> {
+                        transport.stop();
+                        localCoc.setEnabled(false);
+                        new Thread(() -> {
+                            String result = LocalCocAllocationProbe.run(getApplicationContext());
+                            runOnUiThread(() -> {
+                                if (!isDestroyed()) { log(result); localCoc.setEnabled(true); }
+                            });
+                        }, "local-coc-allocation").start();
+                    }).show();
+        });
         Button scan = new Button(this); scan.setText("Scan for 15 seconds"); layout.addView(scan);
         scan.setOnClickListener(v -> requestScan(false));
         Button legacy = new Button(this); legacy.setText("Scan legacy advertisements only"); layout.addView(legacy);
