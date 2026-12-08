@@ -564,3 +564,22 @@ local merge 2553e61d5f56f93d0cb1b492f19d32f6f91ac287, parents
 probe 41/41 (including all four coordinator tests), lint zero issues,
 assembleDebug succeeded. Local revision not pushed, installed APK
 hash not independently verified. These results do not cover ANT-09B.
+
+
+## ANT-09B physical result — 2026-12-08
+
+Owner-provided redacted diagnostic output, probe 0.4.7, Android 16
+API 36, reference OPPO Reno12 Pro CPH2629. Two separate local
+allocation controls returned ALLOCATED_AND_CLOSED, allocated=true,
+peerConnection=NOT_TESTED, appleBootstrap=UNVERIFIED, watchReady=false.
+This establishes reproducible local secure LE CoC server socket
+allocation and closure via public Android APIs on the reference handset.
+No remote peer connection, data transfer, authentication, or pairing
+was tested. Exact installed revision and build report for ANT-09B
+were not independently verified.
+
+Next optional control: a consenting separate standard BLE peer with
+a documented LE CoC test endpoint, for bidirectional test traffic
+only. Not a production hardware dependency or evidence of Apple
+compatibility. No new Watch-side experiment justified by local
+allocation alone.
