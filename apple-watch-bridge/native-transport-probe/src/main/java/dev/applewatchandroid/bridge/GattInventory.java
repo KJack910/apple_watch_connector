@@ -38,6 +38,7 @@ final class GattInventory {
         if (rows.size() < MAX_ROWS) rows.add(row);
         else truncated = true;
     }
+    boolean truncated() { return truncated; }
     List<String> lines() { return List.copyOf(rows); }
     String summary() {
         return "GATT_INVENTORY services=" + services + "; characteristics=" + characteristics

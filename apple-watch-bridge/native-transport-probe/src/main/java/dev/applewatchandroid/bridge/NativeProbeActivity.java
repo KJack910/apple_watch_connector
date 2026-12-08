@@ -94,6 +94,16 @@ public final class NativeProbeActivity extends Activity {
                 hold.setEnabled(candidate.connectable());
                 peers.addView(hold);
                 hold.setOnClickListener(v -> transport.inspectLinkHold(candidate.id()));
+                Button dynamic = new Button(NativeProbeActivity.this);
+                dynamic.setText("Observe GATT service changes — 60 seconds");
+                dynamic.setEnabled(candidate.connectable());
+                peers.addView(dynamic);
+                dynamic.setOnClickListener(v -> new android.app.AlertDialog.Builder(NativeProbeActivity.this)
+                        .setTitle("Observe public GATT topology?")
+                        .setMessage("Own Watch only. Hold the BLE link for up to 60 seconds, observe service-change callbacks and request bounded service rediscovery. No attribute value reads, writes, pairing request or protocol messages. Cancel unexpected prompts. Wait for DYNAMIC_SUMMARY.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Observe", (dialog, which) -> transport.inspectDynamicServices(candidate.id()))
+                        .show());
                 Button standard = new Button(NativeProbeActivity.this);
                 standard.setText("Read standard GATT controls");
                 standard.setEnabled(candidate.connectable());

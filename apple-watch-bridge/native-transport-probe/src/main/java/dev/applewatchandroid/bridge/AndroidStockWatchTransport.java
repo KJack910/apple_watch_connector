@@ -39,8 +39,12 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
     private long cccdStartedAt;
     private int earlyNotifications;
     private long cccdLatencyMs = -1;
-    private enum ControlMode { LINK_HOLD, STANDARD_READS, ENDPOINT_READS }
+    private enum ControlMode { LINK_HOLD, STANDARD_READS, ENDPOINT_READS, DYNAMIC_SERVICES }
     private ControlMode controlMode;
+    private GattInventory dynamicPrevious;
+    private int dynamicEvents, dynamicRequests, dynamicSnapshots, dynamicChanged, dynamicInconclusive;
+    private boolean dynamicPending, dynamicDirty;
+    private String dynamicReason;
     private AppleGattEndpoint controlEndpoint;
     private java.util.ArrayDeque<GattReadPlan.Step> readQueue = new java.util.ArrayDeque<>();
     private GattReadPlan.Step activeRead;
@@ -72,6 +76,8 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
         pendingCccd = null; subscriptionConfirmed = false; notificationEndpoint = null;
         notificationCount = 0; notificationBytes = 0; cccdStartedAt = 0; earlyNotifications = 0; cccdLatencyMs = -1;
         controlMode = null; controlEndpoint = null; activeRead = null; readQueue.clear();
+        dynamicPrevious = null; dynamicEvents = dynamicRequests = dynamicSnapshots = dynamicChanged = dynamicInconclusive = 0;
+        dynamicPending = dynamicDirty = false; dynamicReason = null;
         controlStartedAt = 0; readStartedAt = 0; readSuccess = 0; readFailure = 0;
         if (old != null) {
             try { old.disconnect(); } catch (RuntimeException ignored) { }
@@ -186,6 +192,9 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
     @Override public void inspectLinkHold(int candidateId) {
         inspectInternal(candidateId, null, ControlMode.LINK_HOLD, null);
     }
+    @Override public void inspectDynamicServices(int candidateId) {
+        inspectInternal(candidateId, null, ControlMode.DYNAMIC_SERVICES, null);
+    }
     @Override public void inspectStandardReads(int candidateId) {
         inspectInternal(candidateId, null, ControlMode.STANDARD_READS, null);
     }
@@ -227,6 +236,9 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
                 @Override public void onServicesDiscovered(BluetoothGatt g, int status) {
                     main.post(() -> inventory(token, g, status));
                 }
+                @Override public void onServiceChanged(BluetoothGatt g) {
+                    main.post(() -> dynamicServiceChanged(token, g));
+                }
                 @Override public void onCharacteristicRead(BluetoothGatt g, BluetoothGattCharacteristic characteristic, byte[] value, int status) {
                     int length = value.length;
                     main.post(() -> readResult(token, g, characteristic, null, status, length, "NOT_DECODED"));
@@ -259,14 +271,28 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
         if (!evidence.current(token) || g != link) return;
         if (status != BluetoothGatt.GATT_SUCCESS || !permitted()) { fail(token, "GATT_DISCOVERY_FAILED status=" + status); return; }
         try {
+            if (controlMode == ControlMode.DYNAMIC_SERVICES && dynamicPrevious != null) {
+                if (!dynamicPending) return;
+                dynamicPending = false;
+                GattInventory current = captureInventory(g);
+                GattInventoryDiff.Result diff = GattInventoryDiff.compare(dynamicPrevious, current);
+                dynamicSnapshots++;
+                if (diff == GattInventoryDiff.Result.CHANGED) dynamicChanged++;
+                if (diff == GattInventoryDiff.Result.INCONCLUSIVE) dynamicInconclusive++;
+                log("DYNAMIC_SNAPSHOT index=" + dynamicSnapshots + "; reason=" + dynamicReason + "; comparison=" + diff);
+                log(current.summary());
+                if (diff != GattInventoryDiff.Result.UNCHANGED) for (String line : current.lines()) log(line);
+                dynamicPrevious = current;
+                if (dynamicDirty) requestDynamicDiscovery(token, g, "SERVICE_CHANGED");
+                return;
+            }
             if (!evidence.advance(token, ProbeEvidence.Stage.GATT_INVENTORY)) return;
-            GattInventory inventory = new GattInventory();
-            for (BluetoothGattService service : g.getServices()) {
-                inventory.service(service.getUuid());
-                for (BluetoothGattCharacteristic c : service.getCharacteristics()) {
-                    inventory.characteristic(service.getUuid(), c.getUuid(), c.getProperties());
-                    for (BluetoothGattDescriptor d : c.getDescriptors()) inventory.descriptor(d.getUuid());
-                }
+            GattInventory inventory = captureInventory(g);
+            if (controlMode == ControlMode.DYNAMIC_SERVICES) {
+                dynamicPrevious = inventory;
+                dynamicSnapshots = 1;
+                if (inventory.truncated()) dynamicInconclusive++;
+                log("DYNAMIC_SNAPSHOT index=1; reason=INITIAL; comparison=BASELINE");
             }
             log(inventory.summary());
             for (String line : inventory.lines()) log(line);
@@ -281,9 +307,54 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
             }
         } catch (RuntimeException e) { fail(token, "INVENTORY_ERROR " + e.getClass().getSimpleName()); }
     }
+    private GattInventory captureInventory(BluetoothGatt g) {
+        GattInventory inventory = new GattInventory();
+        for (BluetoothGattService service : g.getServices()) {
+            inventory.service(service.getUuid());
+            for (BluetoothGattCharacteristic c : service.getCharacteristics()) {
+                inventory.characteristic(service.getUuid(), c.getUuid(), c.getProperties());
+                for (BluetoothGattDescriptor d : c.getDescriptors()) inventory.descriptor(d.getUuid());
+            }
+        }
+        return inventory;
+    }
+    private void dynamicServiceChanged(long token, BluetoothGatt g) {
+        if (!evidence.current(token) || g != link || controlMode != ControlMode.DYNAMIC_SERVICES) return;
+        if (dynamicEvents < Integer.MAX_VALUE) dynamicEvents++;
+        if (dynamicEvents <= 8) log("DYNAMIC_SERVICE_CHANGED count=" + dynamicEvents);
+        dynamicDirty = true;
+        if (dynamicPrevious != null && !dynamicPending)
+            requestDynamicDiscovery(token, g, "SERVICE_CHANGED");
+    }
+    private void requestDynamicDiscovery(long token, BluetoothGatt g, String reason) {
+        if (!evidence.current(token) || g != link || controlMode != ControlMode.DYNAMIC_SERVICES ||
+                dynamicPrevious == null || dynamicPending || dynamicRequests >= 4) return;
+        if (!permitted()) { finishControl(token, g, "PERMISSION_DENIED"); return; }
+        dynamicDirty = false;
+        dynamicPending = true;
+        dynamicReason = reason;
+        final int request = ++dynamicRequests;
+        try {
+            if (!g.discoverServices()) { finishControl(token, g, "REDISCOVERY_NOT_QUEUED"); return; }
+            log("DYNAMIC_DISCOVERY request=" + request + "; reason=" + reason);
+            main.postDelayed(() -> {
+                if (evidence.current(token) && g == link && dynamicPending && dynamicRequests == request)
+                    finishControl(token, g, "REDISCOVERY_TIMEOUT");
+            }, 12000);
+        } catch (RuntimeException error) {
+            finishControl(token, g, "REDISCOVERY_ERROR_" + error.getClass().getSimpleName());
+        }
+    }
     private void startControl(long token, BluetoothGatt g) {
         controlStartedAt = android.os.SystemClock.elapsedRealtime();
         log("CONTROL_START mode=" + controlMode + "; endpoint=" + controlEndpoint + "; applicationPayloadWrites=false");
+        if (controlMode == ControlMode.DYNAMIC_SERVICES) {
+            log("DYNAMIC_START milestone=ANT-10A; holdMs=60000; maxRediscoveries=4; applicationPayloadWrites=false");
+            main.postDelayed(() -> requestDynamicDiscovery(token, g, "SCHEDULED_CHECK"), 30000);
+            main.postDelayed(() -> finishControl(token, g, dynamicPending ? "DEADLINE_PENDING" : "OBSERVATION_COMPLETE"), 60000);
+            if (dynamicDirty) requestDynamicDiscovery(token, g, "SERVICE_CHANGED");
+            return;
+        }
         if (controlMode == ControlMode.LINK_HOLD) {
             // No ATT read/write, no MTU or connection-parameter request.
             main.postDelayed(() -> finishControl(token, g, "HOLD_COMPLETE"), 45000);
@@ -349,6 +420,15 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
         int bond = -1;
         try { if (permitted()) bond = g.getDevice().getBondState(); } catch (RuntimeException ignored) { }
         long elapsed = controlStartedAt == 0 ? -1 : android.os.SystemClock.elapsedRealtime() - controlStartedAt;
+        if (controlMode == ControlMode.DYNAMIC_SERVICES) {
+            log("DYNAMIC_SUMMARY milestone=ANT-10A; result=" + result + "; elapsedMs=" + elapsed
+                    + "; serviceChangedEvents=" + dynamicEvents + "; rediscoveryRequests=" + dynamicRequests
+                    + "; snapshots=" + dynamicSnapshots + "; changedSnapshots=" + dynamicChanged
+                    + "; inconclusiveSnapshots=" + dynamicInconclusive + "; rediscoveryPending=" + dynamicPending
+                    + "; unprocessedChange=" + dynamicDirty + "; systemBondState=" + bond
+                    + "; endpointSupport=UNVERIFIED; applicationPayloadWrites=false; watchReady=false");
+            return;
+        }
         log("CONTROL_SUMMARY mode=" + controlMode + "; endpoint=" + controlEndpoint
                 + "; result=" + result + "; elapsedMs=" + elapsed + "; readSuccess=" + readSuccess
                 + "; readFailure=" + readFailure + "; systemBondState=" + bond
@@ -424,6 +504,7 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
     }
     private void fail(long token, String reason) {
         if (!evidence.current(token)) return;
+        if (link != null && controlMode == ControlMode.DYNAMIC_SERVICES) reportControl(link, reason);
         evidence.begin(ProbeEvidence.Stage.FAILED); main.removeCallbacksAndMessages(null);
         stopScan(); releaseLink(); candidates.clear(); observer.onCandidatesCleared(); log(reason + "; watchReady=false");
     }

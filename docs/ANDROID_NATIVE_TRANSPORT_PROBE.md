@@ -616,3 +616,32 @@ presentation can differ across stacks; neutral failure is not proof
 of Apple compatibility or incompatibility. No claim of Apple readiness.
 No version bump; ANT-09C identifies the new control. Four JVM codec
 tests added. Build and physical validation pending.
+
+
+## ANT-10A — bounded dynamic GATT topology observation
+
+Adds "Observe GATT service changes — 60 seconds" on a freshly selected
+owned Watch. Reuses public BLE/GATT discovery, records baseline topology,
+holds the link for 60 seconds after baseline, observes public
+onServiceChanged callbacks, and requests one scheduled rediscovery at
+30 seconds plus event-driven rediscovery (maximum four requests total).
+One discovery in flight, 12-second per-request timeout, bounded overall
+deadline; failures and disconnect stop the observation. No hidden cache
+refresh, attribute value reads/writes, proprietary messages or bond request.
+No new permissions or external test phone. The existing APK version is
+unchanged; ANT-10A is the new diagnostic marker.
+
+GattInventoryDiff compares sorted service/characteristic/descriptor
+parent paths and property flags, including multiplicity. Truncated
+inventories are inconclusive; identical UUID instances with different
+metadata can have topology ambiguity. The result is a comparison of
+SDK-reported metadata, not on-air proof of service availability.
+DYNAMIC_SNAPSHOT and DYNAMIC_SUMMARY report callback counts, discovery
+requests, changed/inconclusive snapshots and pending/unprocessed changes.
+No callbacks or unchanged topology does not prove that protected or
+other states cannot expose different services. A changed snapshot is not
+evidence of a pairing endpoint. No automatic endpoint selection or
+connection to proprietary transports. Build and five new JVM tests pending.
+
+Public API reference:
+https://developer.android.com/reference/android/bluetooth/BluetoothGattCallback#onServiceChanged(android.bluetooth.BluetoothGatt)
