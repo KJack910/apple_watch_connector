@@ -203,3 +203,43 @@ cannot expose arbitrary fixed L2CAP CIDs. An eventual alternative must
 demonstrate bidirectional protocol compatibility and a legitimate
 authenticated OS bonding path before claiming readiness. The current
 probe is useful for diagnostics; production pairing remains unsupported.
+
+## ANT-05A ADB validation — 2026-12-07 UTC
+
+Owner-provided sanitized diagnostic report and logcat independently
+corroborate the repeated failure of ordinary system bonding on API 36,
+Watch8,2 / watchOS 27.0.1, Strategy 4. No raw log is committed.
+
+- 23:56:23.850 createBond() called by nativeprobe.
+- 23:56:23.934 LE link established.
+- 23:56:24.034 local SMP state PAIR_REQ_RSP; stack logs sending Pairing Request.
+- 23:56:54.036 SMP_RSP_TIMEOUT (30.002 s after request).
+- 23:56:54.041 stack bond state returns to none.
+- 23:56:54.043 post-bond idle timer 3000 ms.
+- 23:56:57.092 local-host termination recorded.
+
+The stack selected LE, not BR/EDR. The failure occurred before a
+successful SMP pairing response was processed. This is stack evidence,
+not a verified on-air capture. Redacted peer identity and timestamps
+limit attribution; no valid HCI capture was found in the bugreport.
+Do not infer that BT_CL traffic was absent. The raw report noted an
+unrelated duplicate preflight monitor; it is not included in evidence.
+Only sanitized conclusions are retained, not identifiers or payloads.
+
+Additional capture observation: preflight logcat contained
+"btsnoop log is enabled, skip dumping btsnooz log". AOSP documents a
+privacy-limited in-memory BTSnoop and btsnooz.py extraction from the
+text bugreport:
+https://source.android.com/docs/core/connect/bluetooth/verifying_debugging
+One optional control is to disable full snoop via Developer Options,
+restart Bluetooth, reproduce once using the existing APK and immediately
+collect a bugreport. Check btsnooz artifacts and the text report locally;
+a filtered/missing capture is not negative wire evidence. Keep only
+sanitized event metadata. No elevated access or security modification.
+If unavailable, close the capture experiment rather than repeatedly
+building new diagnostic APKs.
+
+Decision: ordinary system bond is not a demonstrated bootstrap;
+no alternate public transport has yet been established. Do not send
+arbitrary proprietary GATT payloads or guess PSMs. No code change or
+rebuild required for this result.
