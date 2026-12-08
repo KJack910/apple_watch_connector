@@ -10,6 +10,7 @@ import android.widget.*;
 public final class NativeProbeActivity extends Activity {
     private static final String[] PERMISSIONS = {Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT};
     private NativeWatchTransport transport;
+    private CompanionAssociationProbe association;
     private boolean legacyOnly;
     private LinearLayout peers;
     private TextView output;
@@ -51,7 +52,10 @@ public final class NativeProbeActivity extends Activity {
             intent.setType("text/plain"); intent.putExtra(android.content.Intent.EXTRA_TEXT, report.toString());
             startActivity(android.content.Intent.createChooser(intent, "Share report"));
         });
+        Button savedAssociation = new Button(this); savedAssociation.setText("Inspect saved Companion associations"); layout.addView(savedAssociation);
         output = new TextView(this); output.setTextIsSelectable(true); layout.addView(output);
+        association = new CompanionAssociationProbe(this, this::log);
+        savedAssociation.setOnClickListener(v -> association.inspectSaved());
         transport = new AndroidStockWatchTransport(this, new NativeWatchTransport.Observer() {
             @Override public void onCandidatesCleared() { peers.removeAllViews(); }
             @Override public void onCandidate(NativeWatchTransport.Candidate candidate) {
@@ -99,6 +103,16 @@ public final class NativeProbeActivity extends Activity {
                             .setPositiveButton("Run test", (dialog, which) -> transport.inspectLocalGattServer(candidate.id(), mode))
                             .show());
                 }
+                Button companion = new Button(NativeProbeActivity.this);
+                companion.setText("Assess Android Watch association");
+                companion.setEnabled(candidate.connectable());
+                peers.addView(companion);
+                companion.setOnClickListener(v -> new android.app.AlertDialog.Builder(NativeProbeActivity.this)
+                        .setTitle("Android Companion association only")
+                        .setMessage("Select only your own Watch. Android will ask for approval and may grant the Watch profile's permissions and retain an association. This test does not use contact, call, notification or health data, request Bluetooth bonding, or authenticate as an iPhone. You can remove the app association in Android settings. Cancel if the peer or permissions are unexpected.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Open system chooser", (dialog, which) -> transport.inspectCompanionAssociation(candidate.id(), association))
+                        .show());
                 Button bond = new Button(NativeProbeActivity.this);
                 bond.setText("Test Android system bonding (optional)");
                 bond.setEnabled(candidate.connectable());
@@ -129,7 +143,7 @@ public final class NativeProbeActivity extends Activity {
             }
             @Override public void onReport(String line) { log(line); }
         });
-        log("SDK=" + android.os.Build.VERSION.SDK_INT + "; watchReady=false; pairing=NOT_IMPLEMENTED");
+        log("milestone=ANT-08A; probeVersion=0.4.7; SDK=" + android.os.Build.VERSION.SDK_INT + "; watchReady=false; pairing=NOT_IMPLEMENTED");
     }
     private void confirmRead(Runnable action) {
         new android.app.AlertDialog.Builder(this).setTitle("Read-only GATT controls")
@@ -142,6 +156,7 @@ public final class NativeProbeActivity extends Activity {
         return true;
     }
     private void requestScan(boolean legacyOnly) {
+        if (association.active()) { log("ASSOCIATION_PENDING; finish system chooser first"); return; }
         this.legacyOnly = legacyOnly;
         if (!permitted()) { requestPermissions(PERMISSIONS, 1); return; }
         startScan();
@@ -164,5 +179,9 @@ public final class NativeProbeActivity extends Activity {
         if (!transport.systemBondObservationActive()) transport.stop();
         super.onStop();
     }
-    @Override protected void onDestroy() { transport.close(); super.onDestroy(); }
+    @Override protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == CompanionAssociationProbe.REQUEST_CODE) association.activityResult(resultCode);
+    }
+    @Override protected void onDestroy() { association.close(); transport.close(); super.onDestroy(); }
 }

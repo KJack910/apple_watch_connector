@@ -434,3 +434,39 @@ disclosure mechanism. No arbitrary service messages, blind PSM
 search, repeated SMP trial, credential extraction or security-policy
 change. No new APK until positive endpoint evidence warrants it.
 Keep application-level bridge alternative separate.
+
+
+## ANT-08A — Android Watch association assessment (0.4.7)
+
+A narrow CDM control, distinct from ANT-06C's GATT compatibility and
+ordinary bonding. After a fresh scan, select only the owned Watch and
+choose "Assess Android Watch association". The application stops its
+existing Bluetooth operation and requests the documented WATCH profile
+with an exact selected-device BLE scan filter. Android owns the chooser
+and consent. The requested association may persist and the system
+profile can grant additional permissions. No contacts, notifications,
+health data, Bluetooth bond request, system-data sync, generic profile
+connection, private protocol or OOB operations are performed by this
+probe. The address and association ID are not exported. A rotating peer
+address or chooser failure is inconclusive.
+
+Compare ASSOCIATION_CAPABILITIES BEFORE/AFTER (owned association count,
+Watch profile count and relevant Bluetooth permission booleans).
+ASSOCIATION_SUMMARY records selected peer match, role and system bond
+state; only the real onAssociationCreated callback is positive evidence
+of the app association. It is not authenticated Apple pairing. The
+120-second deadline stops observation, not the OS request. After a
+normal app restart, "Inspect saved Companion associations" reports
+the current counts without connecting or reading personal data. Remove
+the probe association via system settings if no longer desired.
+
+The Android API documentation permits some management of supported
+already-bonded profiles by associated apps; this does not establish
+access to arbitrary fixed CID or custom OOB data. No repeated bond
+attempt is prescribed. Existing tests remain; no production backend
+change. Build/lint/physical association result pending.
+References:
+https://developer.android.com/develop/connectivity/bluetooth/companion-device-pairing
+https://developer.android.com/reference/android/companion/AssociationRequest
+https://developer.android.com/reference/android/companion/CompanionDeviceManager
+https://developer.android.com/reference/android/bluetooth/BluetoothDevice
