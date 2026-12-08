@@ -93,3 +93,53 @@ docs/live-20261203-iphone-capture/IKEV2_COC_DEEP_REPORT.md demonstrates
 standard CoC on unrelated paired Mac handles, not the legacy Watch;
 this must not be extrapolated to a modern Strategy 4 PSM. No exact
 modern Watch8,2 CoC bootstrap trace was found in the reviewed sources.
+
+## ANT-07-R0 — Independent transport and authenticated bond gates (2026-12-08)
+
+ANT-06C physical results: see ANDROID_NATIVE_TRANSPORT_PROBE.md. All
+reported offline tests passed on the agent's local revision; neither
+the server profile nor concurrent GATT roles elicited application
+reads or changed the ordinary SMP response timeout. This is negative
+evidence for the tested configuration, not a proof about all watchOS
+models or all possible transports.
+
+The current upstream README describes the Strategy 4 order as BT_CL
+bootstrap, uIKE user-authenticated pairing, OOB / LE Secure
+Connections SMP, durable bond, then encrypted normal link. Therefore
+a compatible byte transport is necessary but not sufficient. There
+are two independent OS capability gates:
+1. A peer-compatible initial stream on a fresh setup Watch. Public
+   Android LE CoC sockets use a PSM, not a fixed CID. No alternative
+   Watch endpoint/disclosure mechanism was established.
+2. A supported OS handoff of the legitimately authenticated bond
+   material. In the reviewed AOSP source BluetoothDevice
+   createBondOutOfBand is a hidden SystemApi; AdapterService checks
+   BLUETOOTH_PRIVILEGED when OOB data is supplied. Android's public
+   permission reference marks this permission unavailable to ordinary
+   third-party applications. Public createBond does not take this
+   material. Association via CompanionDeviceManager is not a custom
+   OOB key handoff. No supported alternative for this Watch was found.
+
+Sources:
+- https://android.googlesource.com/platform/packages/modules/Bluetooth/+/3ce40236e2/framework/java/android/bluetooth/BluetoothDevice.java
+- https://android.googlesource.com/platform/packages/modules/Bluetooth/+/bc737138c2d4349d85b20c5b647a6e16def55939/android/app/src/com/android/bluetooth/btservice/AdapterService.java
+- https://developer.android.com/reference/android/Manifest.permission#BLUETOOTH_PRIVILEGED
+- https://developer.android.com/develop/connectivity/bluetooth/companion-device-pairing
+- https://developer.android.com/reference/android/bluetooth/BluetoothAdapter
+- https://support.apple.com/en-ke/guide/security/secc7d85209d/web
+- https://github.com/LordixDemon/apple_watch_connector/blob/main/README.md (reviewed blob b863009af061ab87f665828a3c3f647e6c799a65)
+
+Decision: the existing Strategy 4 implementation cannot be ported
+end-to-end to the ordinary public SDK by simply replacing HCI with
+GATT or CoC. Full fresh setup under all original constraints is not
+currently demonstrated; an alternative authorized end-to-end route
+would have to satisfy BOTH gates. No new APK or speculative protocol
+writes. Do not equate public app association, cryptographic self-test,
+or generic BOND_BONDED with authenticated Apple pairing. Reopen on
+positive evidence of a documented or owner-authorized compatible
+transport AND an OS-supported authenticated bond route. An isolated
+standard GATT/CoC control against a consenting test peer may establish
+SDK capability but cannot establish Watch compatibility. Preserve
+the application bridge after legitimate setup as a separate fallback;
+no implicit relaxation of original constraints. Do not bypass OS
+permission checks or device activation/authentication protections.
