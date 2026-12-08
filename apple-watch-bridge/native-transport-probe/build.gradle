@@ -9,8 +9,8 @@ android {
         applicationId "dev.applewatchandroid.nativeprobe"
         minSdk 33
         targetSdk 36
-        versionCode 7
-        versionName "0.4.3"
+        versionCode 8
+        versionName "0.4.4"
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

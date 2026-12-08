@@ -25,6 +25,7 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
     private final Context context;
     private final Observer observer;
     private final SystemBondProbe systemBond;
+    private final LocalGattServerProbe localGattServer;
     private int nextCandidateId = 1;
     private boolean closed;
     private BluetoothLeScanner scanner;
@@ -49,6 +50,7 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
         this.context = context.getApplicationContext();
         this.observer = observer;
         this.systemBond = new SystemBondProbe(this.context, this::log);
+        this.localGattServer = new LocalGattServerProbe(this.context, this::log);
     }
     private boolean permitted() {
         for (String p : PERMISSIONS) if (context.checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) return false;
@@ -78,6 +80,7 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
     }
     @Override public void stop() {
         systemBond.stop();
+        localGattServer.stop();
         if (link != null && notificationEndpoint != null) reportSubscription(link, "USER_OR_LIFECYCLE_STOP");
         if (link != null && controlMode != null) reportControl(link, "USER_OR_LIFECYCLE_STOP");
         evidence.begin(ProbeEvidence.Stage.STOPPED); main.removeCallbacksAndMessages(null);
@@ -86,7 +89,7 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
     @Override public void scan(boolean legacyOnly) {
         stop();
         if (closed) return;
-        log("milestone=ANT-05A; probeVersion=0.4.3; androidRelease=" + android.os.Build.VERSION.RELEASE + "; androidApi=" + android.os.Build.VERSION.SDK_INT + "; watchReady=false; pairing=NOT_IMPLEMENTED");
+        log("milestone=ANT-06A; probeVersion=0.4.4; androidRelease=" + android.os.Build.VERSION.RELEASE + "; androidApi=" + android.os.Build.VERSION.SDK_INT + "; watchReady=false; pairing=NOT_IMPLEMENTED");
         for (Capability capability : Capability.values()) log("CAPABILITY " + capability + "=" + NativeWatchTransport.availability(capability));
         long token = evidence.begin(ProbeEvidence.Stage.SCANNING);
         try {
@@ -138,6 +141,18 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
         evidence.advance(token, ProbeEvidence.Stage.CANDIDATE);
         log(label + " · RSSI=" + result.getRssi() + " · connectable=" + result.isConnectable());
         observer.onCandidate(candidates.get(device));
+    }
+    @Override public void inspectLocalGattServer(int candidateId) {
+        if (closed || !permitted() || systemBond.active() || localGattServer.active()) return;
+        BluetoothDevice target = null;
+        for (var entry : candidates.entrySet()) {
+            if (entry.getValue().id() == candidateId && entry.getValue().connectable()) {
+                target = entry.getKey(); break;
+            }
+        }
+        if (target == null) { log("CANDIDATE_UNAVAILABLE_OR_NOT_CONNECTABLE"); return; }
+        stop();
+        localGattServer.start(target);
     }
     @Override public boolean systemBondObservationActive() { return systemBond.active(); }
     @Override public void inspectSystemBond(int candidateId) {

@@ -82,3 +82,14 @@ upstream alternative only if the owner elects to relax that constraint.
 - https://github.com/LordixDemon/apple_watch_connector/blob/main/docs/MACOS_PAIRING_TRANSPORT_FINDINGS.md (blob 77118093f4109cddf8326b0678fe196f480bb957)
 - https://github.com/LordixDemon/apple_watch_connector/blob/main/crates/watch-transport-windows/src/lib.rs (blob 8a67cd3d1367f43bc34187afac0a429816fdb6cc)
 - https://support.apple.com/en-ca/guide/security/secc7d85209d/web
+
+## Follow-up ANT-06A
+
+Owner explicitly retained the original setup-from-zero requirements.
+The application-level bridge with an already configured watchOS device
+is parked for later. The limited GATT-server control tests ancillary
+inbound reads, not a replacement bootstrap. Upstream
+docs/live-20261203-iphone-capture/IKEV2_COC_DEEP_REPORT.md demonstrates
+standard CoC on unrelated paired Mac handles, not the legacy Watch;
+this must not be extrapolated to a modern Strategy 4 PSM. No exact
+modern Watch8,2 CoC bootstrap trace was found in the reviewed sources.

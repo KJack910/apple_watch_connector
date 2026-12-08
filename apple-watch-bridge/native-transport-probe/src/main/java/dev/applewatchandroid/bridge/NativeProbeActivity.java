@@ -59,6 +59,16 @@ public final class NativeProbeActivity extends Activity {
                 standard.setEnabled(candidate.connectable());
                 peers.addView(standard);
                 standard.setOnClickListener(v -> confirmRead(() -> transport.inspectStandardReads(candidate.id())));
+                Button server = new Button(NativeProbeActivity.this);
+                server.setText("Observe local GATT server");
+                server.setEnabled(candidate.connectable());
+                peers.addView(server);
+                server.setOnClickListener(v -> new android.app.AlertDialog.Builder(NativeProbeActivity.this)
+                        .setTitle("Observe Watch-initiated standard GATT reads?")
+                        .setMessage("Only your own unpaired Watch. The phone hosts a temporary read-only Device Information service, returning its real manufacturer and model to the selected peer only. No advertising, Apple identity, bond request or private protocol. Cancel unexpected prompts. Wait for SERVER_SUMMARY.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Observe", (dialog, which) -> transport.inspectLocalGattServer(candidate.id()))
+                        .show());
                 Button bond = new Button(NativeProbeActivity.this);
                 bond.setText("Test Android system bonding (optional)");
                 bond.setEnabled(candidate.connectable());

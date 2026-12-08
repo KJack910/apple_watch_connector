@@ -282,3 +282,30 @@ No new APK, no guessed endpoints or arbitrary proprietary messages.
 ## ANT-06-R0 research gate
 
 See [public-SDK feasibility decision](ANDROID_NATIVE_TRANSPORT_FEASIBILITY.md) for API 36 and cross-platform review, candidate matrix and reopening criteria. No new APK or pairing claims.
+
+## ANT-06A — Local GATT server role control
+
+Owner retains full fresh setup on stock Android as the primary objective.
+A separate application-level Android/watchOS bridge is deferred, not a
+replacement for initial pairing. Upstream HalGattServer services peer
+ATT requests alongside BT_CL; the public Android GATT server can test
+whether any inbound standard attribute reads reach an ordinary app.
+
+Version 0.4.4 adds an explicit opt-in server role experiment. The probe
+hosts only standard Device Information manufacturer/model read attributes,
+returns truthful Android Build.MANUFACTURER/MODEL only to the selected
+peer, rejects writes, does not advertise or impersonate an Apple device,
+does not start bonding, and logs only request labels, counts and statuses.
+Waits for service-added callback before connecting via public
+BluetoothGattServer.connect(selected,false); registration timeout 10 s,
+connection timeout 20 s, observation 45 s after connected. Stops on
+lifecycle/manual stop. No private payload or keys. Android handles
+discovery internally; a lack of application read callbacks does not prove
+absence of discovery or other ATT activity. A response queued is not a
+peer acknowledgment. No BT_CL or pairing transport is implemented.
+
+Run once on a fresh setup Watch, wait for SERVER_SUMMARY, report any
+unexpected prompt. If no qualifying reads arrive, do not repeat or
+expand arbitrary services without new source-backed evidence. A positive
+result validates reverse-direction ATT access only. Build/lint/device
+testing pending. Preserve agent-local changes; do not rewrite main.
