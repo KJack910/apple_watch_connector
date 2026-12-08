@@ -278,3 +278,7 @@ evidence of an alternate compatible public endpoint and a legitimate
 authentication/bonding handoff. Public GATT server access alone does
 not supply BT_CL; a public CoC socket requires a peer-provided PSM.
 No new APK, no guessed endpoints or arbitrary proprietary messages.
+
+## ANT-06-R0 research gate
+
+See [public-SDK feasibility decision](ANDROID_NATIVE_TRANSPORT_FEASIBILITY.md) for API 36 and cross-platform review, candidate matrix and reopening criteria. No new APK or pairing claims.
