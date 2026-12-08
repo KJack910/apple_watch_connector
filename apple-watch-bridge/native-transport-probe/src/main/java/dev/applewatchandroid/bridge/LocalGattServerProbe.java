@@ -7,29 +7,37 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import java.nio.charset.StandardCharsets;
 import java.util.function.Consumer;
 
 /** Bounded, opt-in server-role experiment; only owner-selected peer reads answered.
- * Android owns ATT discovery and link management. No advertising or private protocol. */
+ * Android owns ATT discovery and link management. Optional static upstream compatibility
+ * profile and ordinary OS bond; no advertising, credentials or private pairing stream. */
 @SuppressLint("MissingPermission")
 final class LocalGattServerProbe {
     private final Context context;
     private final Consumer<String> log;
+    private final SystemBondProbe systemBond;
+    private CompanionGattProfile.Mode mode;
+    private java.util.UUID awaitingService;
+    private int servicesRegistered, cccd, cccdWrites, fixtureReads;
+    private boolean bondStarted;
     private final Handler main = new Handler(Looper.getMainLooper());
     private BluetoothGattServer server;
     private BluetoothDevice selected;
     private long epoch, started, connectedAt;
     private boolean registered, connected, connectQueued;
     private int reads, responsesQueued, deniedWrites;
-    LocalGattServerProbe(Context context, Consumer<String> log) {
+    LocalGattServerProbe(Context context, Consumer<String> log, SystemBondProbe systemBond) {
         this.context = context.getApplicationContext();
         this.log = log;
+        this.systemBond = systemBond;
     }
     boolean active() { return selected != null; }
     private boolean current(long token) { return active() && epoch == token; }
-    void start(BluetoothDevice device) {
-        if (active()) return;
+    void start(BluetoothDevice device, CompanionGattProfile.Mode selectedMode) {
+        if (active() || systemBond.active()) return;
+        mode = java.util.Objects.requireNonNull(selectedMode);
+        awaitingService = null; servicesRegistered = 0; cccd = 0; cccdWrites = 0; fixtureReads = 0; bondStarted = false;
         selected = device; long token = ++epoch;
         started = SystemClock.elapsedRealtime(); connectedAt = 0;
         registered = false; connected = false; connectQueued = false;
@@ -58,12 +66,13 @@ final class LocalGattServerProbe {
                 }
                 @Override public void onDescriptorReadRequest(BluetoothDevice peer, int requestId,
                                                                  int offset, BluetoothGattDescriptor descriptor) {
-                    main.post(() -> respond(token, peer, requestId, BluetoothGatt.GATT_READ_NOT_PERMITTED, offset, null));
+                    main.post(() -> readDescriptor(token, peer, requestId, offset, descriptor));
                 }
                 @Override public void onDescriptorWriteRequest(BluetoothDevice peer, int requestId,
                         BluetoothGattDescriptor descriptor, boolean preparedWrite, boolean responseNeeded,
                         int offset, byte[] value) {
-                    main.post(() -> deny(token, peer, requestId, offset, responseNeeded));
+                    int decoded = CompanionGattProfile.cccdValue(value, offset, preparedWrite);
+                    main.post(() -> writeDescriptor(token, peer, requestId, descriptor, responseNeeded, offset, decoded));
                 }
                 @Override public void onExecuteWrite(BluetoothDevice peer, int requestId, boolean execute) {
                     main.post(() -> deny(token, peer, requestId, 0, true));
@@ -71,22 +80,48 @@ final class LocalGattServerProbe {
             });
             if (server == null) { finish("OPEN_SERVER_FAILED"); return; }
             BluetoothGattService service = new BluetoothGattService(LocalGattReadProfile.SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY);
-            for (var uuid : new java.util.UUID[]{LocalGattReadProfile.MANUFACTURER, LocalGattReadProfile.MODEL}) {
+            java.util.List<java.util.UUID> attributes = new java.util.ArrayList<>(java.util.List.of(LocalGattReadProfile.MANUFACTURER, LocalGattReadProfile.MODEL));
+            if (CompanionGattProfile.compatibility(mode)) attributes.add(CompanionGattProfile.FIRMWARE);
+            for (var uuid : attributes) {
                 if (!service.addCharacteristic(new BluetoothGattCharacteristic(uuid,
                         BluetoothGattCharacteristic.PROPERTY_READ, BluetoothGattCharacteristic.PERMISSION_READ))) {
                     finish("ADD_CHARACTERISTIC_FAILED"); return;
                 }
             }
-            boolean queued = server.addService(service);
-            log.accept("SERVER_REGISTER_REQUEST queued=" + queued + "; profile=STANDARD_DIS; advertising=false");
-            if (!queued) { finish("ADD_SERVICE_NOT_QUEUED"); return; }
-            main.postDelayed(() -> { if (current(token) && !registered) finish("SERVICE_CALLBACK_TIMEOUT"); }, 10000);
+            registerService(token, service);
         } catch (RuntimeException e) { finish("START_ERROR_" + e.getClass().getSimpleName()); }
     }
+    private void registerService(long token, BluetoothGattService service) {
+        if (!current(token)) return;
+        awaitingService = service.getUuid();
+        java.util.UUID expected = awaitingService;
+        boolean queued = server.addService(service);
+        log.accept("SERVER_REGISTER_REQUEST queued=" + queued + "; profile=" + mode + "; service="
+                + (LocalGattReadProfile.SERVICE.equals(expected) ? "DIS" : "FE25") + "; advertising=false");
+        if (!queued) { finish("ADD_SERVICE_NOT_QUEUED"); return; }
+        main.postDelayed(() -> { if (current(token) && expected.equals(awaitingService)) finish("SERVICE_CALLBACK_TIMEOUT"); }, 10000);
+    }
     private void serviceAdded(long token, int status, BluetoothGattService service) {
-        if (!current(token) || registered || service == null || !LocalGattReadProfile.SERVICE.equals(service.getUuid())) return;
-        log.accept("SERVER_REGISTER_RESULT status=" + status);
+        if (!current(token) || registered || service == null || !service.getUuid().equals(awaitingService)) return;
+        log.accept("SERVER_REGISTER_RESULT status=" + status + "; profile=" + mode);
         if (status != BluetoothGatt.GATT_SUCCESS) { finish("SERVICE_REJECTED"); return; }
+        servicesRegistered++;
+        awaitingService = null;
+        if (servicesRegistered == 1 && CompanionGattProfile.compatibility(mode)) {
+            try {
+                BluetoothGattService fe25 = new BluetoothGattService(CompanionGattProfile.FE25, BluetoothGattService.SERVICE_TYPE_PRIMARY);
+                BluetoothGattCharacteristic characteristic = new BluetoothGattCharacteristic(CompanionGattProfile.FE25,
+                        BluetoothGattCharacteristic.PROPERTY_READ | BluetoothGattCharacteristic.PROPERTY_NOTIFY,
+                        BluetoothGattCharacteristic.PERMISSION_READ);
+                if (!characteristic.addDescriptor(new BluetoothGattDescriptor(AppleGattEndpoint.CCCD,
+                        BluetoothGattDescriptor.PERMISSION_READ | BluetoothGattDescriptor.PERMISSION_WRITE))
+                        || !fe25.addCharacteristic(characteristic)) {
+                    finish("ADD_FE25_ATTRIBUTE_FAILED"); return;
+                }
+                registerService(token, fe25);
+            } catch (RuntimeException error) { finish("REGISTER_ERROR_" + error.getClass().getSimpleName()); }
+            return;
+        }
         registered = true;
         try {
             connectQueued = server.connect(selected, false);
@@ -103,7 +138,14 @@ final class LocalGattServerProbe {
         }
         if (state == BluetoothProfile.STATE_CONNECTED && !connected) {
             connected = true; connectedAt = SystemClock.elapsedRealtime();
-            main.postDelayed(() -> { if (current(token)) finish("OBSERVATION_COMPLETE"); }, 45000);
+            boolean withBond = mode == CompanionGattProfile.Mode.COMPATIBILITY_WITH_SYSTEM_BOND;
+            main.postDelayed(() -> { if (current(token)) finish("OBSERVATION_COMPLETE"); }, withBond ? 70000 : 45000);
+            if (withBond) main.postDelayed(() -> {
+                if (!current(token) || !connected || bondStarted) return;
+                bondStarted = true;
+                log.accept("SERVER_BOND_PHASE; profile=" + mode + "; existingLink=true; explicitUserOptIn=true");
+                systemBond.start(selected);
+            }, 5000);
         }
     }
     private void read(long token, BluetoothDevice peer, int requestId, int offset, BluetoothGattCharacteristic characteristic) {
@@ -111,15 +153,42 @@ final class LocalGattServerProbe {
         if (!selected.equals(peer) || characteristic == null || characteristic.getService() == null) {
             respond(token, peer, requestId, BluetoothGatt.GATT_READ_NOT_PERMITTED, offset, null); return;
         }
-        String label = LocalGattReadProfile.label(characteristic.getService().getUuid(), characteristic.getUuid());
-        if (label == null) { respond(token, peer, requestId, BluetoothGatt.GATT_READ_NOT_PERMITTED, offset, null); return; }
+        String label = CompanionGattProfile.label(mode, characteristic.getService().getUuid(), characteristic.getUuid());
+        byte[] raw = CompanionGattProfile.readValue(mode, label, Build.MANUFACTURER, Build.MODEL);
+        if (raw == null) { respond(token, peer, requestId, BluetoothGatt.GATT_READ_NOT_PERMITTED, offset, null); return; }
         reads++;
-        String identity = "MANUFACTURER".equals(label) ? Build.MANUFACTURER : Build.MODEL;
-        byte[] value = LocalGattReadProfile.suffix(identity.getBytes(StandardCharsets.UTF_8), offset);
+        if (CompanionGattProfile.compatibility(mode)) fixtureReads++;
+        byte[] value = LocalGattReadProfile.suffix(raw, offset);
         boolean queued = respond(token, peer, requestId, value == null ? BluetoothGatt.GATT_INVALID_OFFSET : BluetoothGatt.GATT_SUCCESS, offset, value);
         if (queued && value != null) responsesQueued++;
         if (reads <= 20) log.accept("SERVER_READ target=" + label + "; responseQueued=" + queued
                 + "; validOffset=" + (value != null) + "; payloadLogged=false");
+    }
+    private boolean isProfileCccd(BluetoothGattDescriptor descriptor) {
+        BluetoothGattCharacteristic c = descriptor == null ? null : descriptor.getCharacteristic();
+        return c != null && c.getService() != null
+                && CompanionGattProfile.cccdMatches(mode, c.getService().getUuid(), c.getUuid(), descriptor.getUuid());
+    }
+    private void readDescriptor(long token, BluetoothDevice peer, int requestId, int offset, BluetoothGattDescriptor descriptor) {
+        if (!current(token)) return;
+        if (!selected.equals(peer) || !isProfileCccd(descriptor)) {
+            respond(token, peer, requestId, BluetoothGatt.GATT_READ_NOT_PERMITTED, offset, null); return;
+        }
+        byte[] value = LocalGattReadProfile.suffix(new byte[]{(byte)cccd,0}, offset);
+        respond(token, peer, requestId, value == null ? BluetoothGatt.GATT_INVALID_OFFSET : BluetoothGatt.GATT_SUCCESS, offset, value);
+        log.accept("SERVER_CCCD_READ; payloadLogged=false");
+    }
+    private void writeDescriptor(long token, BluetoothDevice peer, int requestId, BluetoothGattDescriptor descriptor,
+                                 boolean responseNeeded, int offset, int decoded) {
+        if (!current(token)) return;
+        if (!selected.equals(peer) || !isProfileCccd(descriptor) || decoded < 0) {
+            deny(token, peer, requestId, offset, responseNeeded); return;
+        }
+        if (responseNeeded && !respond(token, peer, requestId, BluetoothGatt.GATT_SUCCESS, offset, null)) {
+            log.accept("SERVER_CCCD_RESPONSE_FAILED"); return;
+        }
+        cccd = decoded; cccdWrites++;
+        log.accept("SERVER_CCCD_WRITE enabled=" + (cccd == 1) + "; notificationSent=false");
     }
     private void deny(long token, BluetoothDevice peer, int requestId, int offset, boolean responseNeeded) {
         if (!current(token)) return;
@@ -137,7 +206,10 @@ final class LocalGattServerProbe {
         int bond = -1;
         try { bond = selected.getBondState(); } catch (RuntimeException ignored) {}
         long now = SystemClock.elapsedRealtime();
-        log.accept("SERVER_SUMMARY result=" + result + "; registered=" + registered
+        if (bondStarted) systemBond.stop();
+        log.accept("SERVER_SUMMARY result=" + result + "; profile=" + mode + "; servicesRegistered=" + servicesRegistered
+                + "; fixtureReads=" + fixtureReads + "; cccdWrites=" + cccdWrites + "; systemBondAttempted=" + bondStarted
+                + "; registered=" + registered
                 + "; connectQueued=" + connectQueued + "; linkObserved=" + connected
                 + "; reads=" + reads + "; responsesQueued=" + responsesQueued + "; deniedWrites=" + deniedWrites
                 + "; sessionDurationMs=" + (now - started) + "; connectedDurationMs=" + (connectedAt == 0 ? 0 : now - connectedAt)

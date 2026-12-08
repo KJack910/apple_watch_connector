@@ -309,3 +309,39 @@ unexpected prompt. If no qualifying reads arrive, do not repeat or
 expand arbitrary services without new source-backed evidence. A positive
 result validates reverse-direction ATT access only. Build/lint/device
 testing pending. Preserve agent-local changes; do not rewrite main.
+
+## ANT-06B — Upstream compatibility profile and connected system bond
+
+0.4.5 keeps the ANT-06A standard DIS control and adds two explicit
+experimental modes: upstream static compatibility profile, and the same
+profile plus one ordinary Android system bond attempt on its live link.
+Source: HalGattServer.java, upstream blob
+5177fd42294c68caa2c8c38701f06a6c937b2fad. The fixture reproduces its DIS
+manufacturer/model/firmware and static FE25 characteristic read response.
+The FE25 characteristic advertises READ/NOTIFY and supports only the
+standard CCCD enable/disable state; no unsolicited notification or
+private application packet is generated. Device name, GAP/GATT system
+database, controller address, keys and security policy are unchanged.
+No advertising or claims of genuine Apple identity/authentication.
+Only the owner-selected peer receives fixture values; other requests
+are denied. No writes to application characteristics accepted.
+
+Service registrations are serialized on callbacks, as required by the
+public SDK. In the combined mode the one explicitly authorized
+createBond() request occurs 5 s after the GATT server observes a
+connected link, while the profile stays registered. Observation lasts
+up to 70 s; the standalone profile uses 45 s. The existing bond state
+observer supplies SYSTEM_BOND_SUMMARY. Neither successful CCCD nor
+BOND_BONDED establishes authenticated Apple pairing. OS bonding may
+continue after observation stops.
+
+Test standard server first, compatibility-only second, and combined
+mode last, each from fresh scan. No reset of configured Watch or
+retries; if a system bond persists, remove only manually if the owner
+chooses. Report SERVER_SUMMARY and SYSTEM_BOND_SUMMARY and any prompts.
+This is a new condition, not a repeat of standalone SMP. A negative
+result cannot prove absence of all ATT traffic because discovery is
+handled by Android. The known uIKE/BT_CL stream still has no public
+transport; do not send its frames through unrelated GATT characteristics.
+Compile, lint and device validation pending. Preserve agent-local
+instrumentation. No changes to main.

@@ -67,8 +67,24 @@ public final class NativeProbeActivity extends Activity {
                         .setTitle("Observe Watch-initiated standard GATT reads?")
                         .setMessage("Only your own unpaired Watch. The phone hosts a temporary read-only Device Information service, returning its real manufacturer and model to the selected peer only. No advertising, Apple identity, bond request or private protocol. Cancel unexpected prompts. Wait for SERVER_SUMMARY.")
                         .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Observe", (dialog, which) -> transport.inspectLocalGattServer(candidate.id()))
+                        .setPositiveButton("Observe", (dialog, which) -> transport.inspectLocalGattServer(candidate.id(), CompanionGattProfile.Mode.STANDARD_DIS))
                         .show());
+                for (CompanionGattProfile.Mode mode : new CompanionGattProfile.Mode[]{
+                        CompanionGattProfile.Mode.COMPATIBILITY_PROFILE, CompanionGattProfile.Mode.COMPATIBILITY_WITH_SYSTEM_BOND}) {
+                    boolean withBond = mode == CompanionGattProfile.Mode.COMPATIBILITY_WITH_SYSTEM_BOND;
+                    Button compat = new Button(NativeProbeActivity.this);
+                    compat.setText(withBond ? "Test upstream profile + Android bond" : "Test upstream GATT compatibility profile");
+                    compat.setEnabled(candidate.connectable());
+                    peers.addView(compat);
+                    compat.setOnClickListener(v -> new android.app.AlertDialog.Builder(NativeProbeActivity.this)
+                            .setTitle("Upstream compatibility fixture")
+                            .setMessage("Own unpaired Watch only. Exposes generic iPhone metadata and static FE25 attribute from upstream, only to the selected peer. Does not authenticate as an iPhone. No advertising, private credentials or pairing messages. "
+                                    + (withBond ? "After 5 seconds of connection, one ordinary Android pairing request is made. It may create a saved bond; confirm expected system prompts yourself. Stop ends observation, not OS pairing." : "No bond request.")
+                                    + " Wait for SERVER_SUMMARY.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Run test", (dialog, which) -> transport.inspectLocalGattServer(candidate.id(), mode))
+                            .show());
+                }
                 Button bond = new Button(NativeProbeActivity.this);
                 bond.setText("Test Android system bonding (optional)");
                 bond.setEnabled(candidate.connectable());
