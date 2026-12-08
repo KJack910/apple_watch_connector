@@ -143,3 +143,58 @@ SDK capability but cannot establish Watch compatibility. Preserve
 the application bridge after legitimate setup as a separate fallback;
 no implicit relaxation of original constraints. Do not bypass OS
 permission checks or device activation/authentication protections.
+
+## ANT-07-R1 — Android 17 QPR2 public trust pairing review (2026-12-08)
+
+Google announced Android 17 QPR2 (SDK 37.2) in AOSP on 2026-12-03.
+The public SDK now includes CompanionDeviceManager.requestDeviceTrustPairing
+and OutOfBandPairingRequest.Builder. This is a material change in public
+capabilities, but is not evidence that the upstream Watch pairing flow
+can use them.
+
+- The documented OOB builder exposes a Bluetooth LE selection, not
+  caller-supplied OOB cryptographic material.
+- The system trust request takes an association ID, optional OOB request,
+  requested trust types, executor and callback; it mediates user consent.
+- The documented LE OOB request requires an existing LE link and a
+  registered active peer identity. The system-data transport API requires
+  an already connected, ordered bidirectional stream. Neither establishes
+  the missing Apple setup stream.
+- API 37 exposes public bond/encryption status queries and transport-aware
+  ordinary bonding. Reviewed API 37 and 37.2 Bluetooth class diffs and
+  current socket documentation show no public arbitrary fixed-CID access.
+- The owner's tested handset is API 36; API 37.2 availability on that handset
+  was not verified. Do not require unlocking, firmware modification or
+  an OS upgrade merely to repeat an unsupported pairing experiment.
+
+Disposition: possible future system-mediated trust integration only if
+its documented protocol and peer requirements match an authorized
+Watch setup route. The new API is not a custom Apple OOB handoff and
+does not resolve BT_CL. A local control with a compatible consenting
+peer would validate Android behavior only; not a Watch bootstrap.
+No new app code or APK.
+
+Concrete next evidence requests:
+1. Ask upstream maintainers for sanitized transport and authentication
+   order from a successful modern Strategy 4 setup on supported hardware,
+   and whether a standard peer-compatible bootstrap or system-supported
+   bond handoff has been demonstrated.
+2. Ask Android platform developers whether a user-approved, device-scoped
+   interoperability interface exists or is planned for nonstandard
+   Bluetooth setup services and legitimate OS-managed bonding. Do not
+   request unrestricted raw HCI, key extraction or permission bypass.
+3. Ask Apple whether a supported non-iOS initial setup/companion interface
+   exists or is planned, preserving user authentication and activation
+   protections. EU interoperability request portals exist but their
+   applicability and outcome for watchOS/Android are not established.
+
+Sources:
+- https://developer.android.com/blog/posts/android-17-qpr-2-is-live-in-aosp
+- https://developer.android.com/reference/android/companion/OutOfBandPairingRequest.Builder
+- https://developer.android.com/reference/android/companion/CompanionDeviceManager
+- https://developer.android.com/reference/android/companion/CompanionDeviceService
+- https://developer.android.com/sdk/api_diff/37/changes/android.bluetooth.BluetoothDevice
+- https://developer.android.com/sdk/api_diff/37.2/changes/android.bluetooth.BluetoothDevice
+- https://developer.android.com/reference/android/bluetooth/BluetoothDevice
+- https://digital-markets-act.ec.europa.eu/businesses-portal/interoperability_en
+- https://developer.apple.com/support/ios-interoperability/
