@@ -198,3 +198,60 @@ Sources:
 - https://developer.android.com/reference/android/bluetooth/BluetoothDevice
 - https://digital-markets-act.ec.europa.eu/businesses-portal/interoperability_en
 - https://developer.apple.com/support/ios-interoperability/
+
+
+## ANT-07-R2 — Full lifecycle capability gate and signed system integration
+
+The upstream protocol stack documentation (blob
+6e29a38d243dbfea2efa473d032a7a9373b109af) identifies two distinct
+BT_CL services for initial pairing and the normal link. The existing
+two-gate model is necessary but insufficient for a production bridge:
+a third gate is an authorized normal-link transport for activation,
+IDS and reconnect with the same authenticated peer. Do not assume a
+successful initial bond or an IP socket implies this capability.
+
+The upstream controller exclusivity findings (blob
+c10565e9d92187249c8fe9e4cdeb2b3491e29a62) also show that granting
+a second application a controller lease would not ensure coexistence
+with the stock Bluetooth stack. A supported system integration would
+need a scoped interoperability profile managed by the existing stack
+rather than competing for exclusive controller ownership.
+
+AOSP documents Bluetooth as an optional Mainline APEX module from
+Android 13. Mainline updates can be delivered through Google Play
+system updates or partner OTA; on GMS devices the modules are signed
+by Google. Verified Boot requires a trusted system image on a locked
+device. An authorized platform update is therefore a conceptually
+viable distribution path for additional Bluetooth capabilities
+without user root, but it is not an ordinary installable third-party
+APK and requires cooperation from the authorized platform provider.
+No such provider integration was identified or implemented.
+
+Reviewed public SDK contracts still expose LE CoC by PSM, not
+arbitrary fixed CID. OOB trust pairing requires an existing LE link
+and the peer address registration; it does not expose a caller-
+provided Apple OOB cryptographic data contract. No public API evidence
+satisfies all three lifecycle gates on the owner's existing handset.
+
+Acceptance before implementation:
+- peer-compatible initial transport supported by Android;
+- authenticated OS-mediated bond accepted by both devices;
+- peer-compatible normal link and durable reconnection;
+- preserve other Bluetooth profiles, user confirmation, and OS/device
+  authorization boundaries.
+
+Do not construct a fake HCI backend, change authentication requirements,
+or distribute an unauthorized system module. No source or APK changes
+in this review. A signed platform profile remains a separate conditional
+architecture, not a relaxation of the ordinary APK target.
+
+References:
+- https://developer.android.com/reference/android/bluetooth/BluetoothSocketSettings.Builder
+- https://developer.android.com/reference/android/bluetooth/BluetoothAdapter
+- https://developer.android.com/reference/android/companion/OutOfBandPairingRequest.Builder
+- https://developer.android.com/reference/android/Manifest.permission#BLUETOOTH_PRIVILEGED
+- https://source.android.com/docs/core/ota/modular-system/bluetooth
+- https://source.android.com/docs/core/ota/modular-system
+- https://source.android.com/docs/security/features/verifiedboot/device-state
+- https://github.com/LordixDemon/apple_watch_connector/blob/main/docs/WATCH713_23S620_PROTOCOL_STACK.md
+- https://github.com/LordixDemon/apple_watch_connector/blob/main/docs/ANDROID_HCI_EXCLUSIVITY_PIXEL10PRO.md
