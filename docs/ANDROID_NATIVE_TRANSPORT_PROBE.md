@@ -583,3 +583,36 @@ a documented LE CoC test endpoint, for bidirectional test traffic
 only. Not a production hardware dependency or evidence of Apple
 compatibility. No new Watch-side experiment justified by local
 allocation alone.
+
+
+## ANT-09C — secure LE CoC neutral peer control
+
+Use two consenting Android phones with this same diagnostic APK. Pair
+the phones normally in Android Settings first. No bond requests by
+the test. The peer selector accepts only already-bonded devices
+classified by Android as PHONE; some phones may not appear and this
+is an inconclusive control, not a reason to bypass the filter.
+
+On both phones open "Open LE CoC peer control (two phones)", load
+bonded test phones, select the other test phone. Start server on one;
+enter its locally displayed dynamic PSM and ephemeral test code on
+the other and start client. Keep both screens open. The server verifies
+the selected remote peer before exchanging synthetic frames. Two
+separate secure connections, no retry after failure. Three frame sizes
+16/257/4096, chunked writes and exact-length reads, challenges and
+echo verification in each direction, completion marker, socket
+cleanup. 90-second total foreground deadline, accept deadline 60s,
+cancel closes resources; stale UI callbacks ignored. No application
+payload from Watch, Apple protocol, advertising, added permissions,
+or private APIs. No PSM, test code, Bluetooth names or addresses in
+the exported report. Temporary code is only test-session correlation,
+not Apple authentication.
+
+Collect COC_PEER_SUMMARY from both devices. Success requires
+TWO_ROUNDS_VERIFIED, completedRounds=2 on both. Byte count is synthetic
+payload only; not a measurement of on-air packet fragmentation.
+Failure stage and round count aid diagnosis. Device class and address
+presentation can differ across stacks; neutral failure is not proof
+of Apple compatibility or incompatibility. No claim of Apple readiness.
+No version bump; ANT-09C identifies the new control. Four JVM codec
+tests added. Build and physical validation pending.

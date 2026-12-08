@@ -58,6 +58,12 @@ public final class NativeProbeActivity extends Activity {
                         }, "local-coc-allocation").start();
                     }).show();
         });
+        Button peerControl = new Button(this); peerControl.setText("Open LE CoC peer control (two phones)"); layout.addView(peerControl);
+        peerControl.setOnClickListener(v -> {
+            if (association.active()) { log("ASSOCIATION_PENDING; finish system chooser first"); return; }
+            transport.stop();
+            startActivity(new android.content.Intent(this, CocPeerControlActivity.class));
+        });
         Button scan = new Button(this); scan.setText("Scan for 15 seconds"); layout.addView(scan);
         scan.setOnClickListener(v -> requestScan(false));
         Button legacy = new Button(this); legacy.setText("Scan legacy advertisements only"); layout.addView(legacy);
