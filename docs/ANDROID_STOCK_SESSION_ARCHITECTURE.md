@@ -1,6 +1,6 @@
 # Stock Android session architecture — proposal (ANT-09 design)
 
-Status: proposed, not implemented. Target: fresh setup and native services
+Status: partial offline implementation; production transport not implemented. Target: fresh setup and native services
 on a locked, unrooted Android handset using its integrated controller,
 without iPhone or external controller in production. Preserve user consent,
 peer authentication and platform security boundaries.
@@ -105,3 +105,14 @@ Do not claim universal compatibility from one handset or from CDM.
 - ANDROID_NATIVE_TRANSPORT_FEASIBILITY.md (ANT-07)
 - apple-watch-companion/lib/services/bridge_transport.dart
 - apple-watch-bridge/native-transport-probe/src/main/java/dev/applewatchandroid/bridge/NativeWatchTransport.java
+
+## ANT-09A — offline acceptance model
+
+Added StockCapabilityResolver and StockSessionCoordinator to the diagnostic
+module, with four JUnit tests. Distinguishes API, authorization, peer and
+runtime evidence, blocks out-of-order acceptance, invalidates epochs on
+stop. MODEL_COMPLETE is strictly an offline result; the classes do not
+perform pairing, expose a physical readiness flag, or change radio behavior.
+No APK version bump or production integration. Android SDK 36 socket settings
+still require a peer-provided dynamic LE PSM (128–255); no alternative Watch
+endpoint was found. ANT-08A physical validation remains outstanding.
