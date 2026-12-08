@@ -470,3 +470,42 @@ https://developer.android.com/develop/connectivity/bluetooth/companion-device-pa
 https://developer.android.com/reference/android/companion/AssociationRequest
 https://developer.android.com/reference/android/companion/CompanionDeviceManager
 https://developer.android.com/reference/android/bluetooth/BluetoothDevice
+
+
+## ANT-08A physical result — 2026-12-08, OPPO Reno12 Pro
+
+Owner-provided sanitized diagnostic output, probe 0.4.7 / ANT-08A,
+Android 16 API 36; reference handset CPH2629, ColorOS 16
+CPH2629_16.0.5.1310(EX01), as reported separately by owner.
+Extended scan observed connectable Strategy 4 Watch8,2 / watchOS
+27.0.1, RSSI -47 dBm. The system chooser was invoked and
+onAssociationCreated reported ASSOCIATION_OBSERVED, peerMatched=true,
+watchProfile=true, elapsedMs=13068.
+
+| Observation | Before | After | Persistence check |
+| --- | --- | --- | --- |
+| Owned associations | 1 | 2 | 2 |
+| WATCH profiles | 1 | 2 | 2 |
+| BLUETOOTH_CONNECT | true | true | true |
+| BLUETOOTH_SCAN | true | true | true |
+| BLUETOOTH_PRIVILEGED | false | false | false |
+
+System bond state was BOND_NONE (10) at the completion callback.
+The probe did not request a bond. Bootstrap remained UNVERIFIED;
+Apple pairing NOT_TESTED; watchReady=false. This confirms CDM
+association with the selected peer, not Apple authentication or
+native transport. No change in the three measured permission flags.
+Other role effects were not measured. The baseline was not a clean
+zero-association state; the counts cannot establish whether the two
+entries refer to the same physical watch. Persistence was observed
+at a subsequent inspection; the supplied output does not establish
+whether a phone reboot occurred. No current build report was supplied,
+so the exact installed revision and ANT-09A test results are unverified.
+
+Decision: close the CDM feasibility experiment as a successful
+association control, not a resolution of the bootstrap or authenticated
+bond gates. Do not accumulate more associations or repeat the same
+test. Keep CDM as optional lifecycle metadata. No new pairing APK
+until evidence establishes a peer-compatible transport supported by
+the public SDK, and an authorized authentication path. Existing
+supported controller paths remain unchanged.
