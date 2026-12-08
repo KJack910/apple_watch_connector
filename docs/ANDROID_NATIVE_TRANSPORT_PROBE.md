@@ -535,3 +535,32 @@ References:
 https://developer.android.com/reference/android/bluetooth/BluetoothAdapter
 https://developer.android.com/reference/android/bluetooth/BluetoothServerSocket
 https://developer.android.com/reference/android/bluetooth/BluetoothDevice
+
+
+## ANT-08A follow-up — post-association GATT inventory, 2026-12-08
+
+Owner-provided redacted report, Android 16/API 36, probe 0.4.7,
+reference OPPO CPH2629, Watch8,2/watchOS 27.0.1, Strategy 4.
+Fresh extended scan, RSSI -36 dBm, one connectable candidate.
+INVENTORY_ONLY connected with BOND_NONE (10), no explicit bond request.
+Inventory complete (truncated=false): 5 services, 7 characteristics,
+5 descriptors. Standard GAP/GATT/DIS and the same two proprietary
+service/characteristic pairs as before association; no Nano service,
+Nano control or advertised Nano writable attribute. No attribute
+value read/write. Clean stop. No newly exposed endpoint observed.
+
+The post-CDM inventory matches the previous observed topology. This
+is evidence against CDM alone changing the exposed GATT service set
+in this trial, not proof of absence of all possible transports or
+protected services. No new Apple authentication or pairing evidence.
+Do not repeat association, inventory or ordinary bond without a new
+testable hypothesis. Local CoC allocation control remains untested;
+it establishes only local SDK capability, not Watch compatibility.
+
+Build evidence supplied separately: owner-provided BUILD_REPORT for
+local merge 2553e61d5f56f93d0cb1b492f19d32f6f91ac287, parents
+32595b12c1925b6b993bfe3bb1cf723fbf37e282 and
+1cffc2e2045508c8284061452712c52d20413185. Reported core 1331/1331,
+probe 41/41 (including all four coordinator tests), lint zero issues,
+assembleDebug succeeded. Local revision not pushed, installed APK
+hash not independently verified. These results do not cover ANT-09B.
