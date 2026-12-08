@@ -243,3 +243,38 @@ Decision: ordinary system bond is not a demonstrated bootstrap;
 no alternate public transport has yet been established. Do not send
 arbitrary proprietary GATT payloads or guess PSMs. No code change or
 rebuild required for this result.
+
+## ANT-05A BTSnooz control — 2026-12-08 UTC
+
+Owner-provided sanitized report and logcat: full HCI snoop disabled via
+Developer Options; Bluetooth restarted and reported DISABLED. The single
+ordinary system bonding trial again returned to BOND_NONE.
+
+- 01:25:09.774 stack bond state 0 -> 1.
+- 01:25:09.939 GATT_CONN_OK (stack marker).
+- 01:25:09.944 SMP transitions WAIT_APP_RSP -> PAIR_REQ_RSP;
+  smp_send_cmd reports Pairing Request, local OOB flag 0.
+- 01:25:39.947 SMP_RSP_TIMEOUT, status 22, security level 0:
+  30.003 s after the local request marker.
+- 01:25:39.958 stack bond state 1 -> 0.
+- 01:25:42.994 local-host termination recorded.
+
+The earlier full-snoop trial timed out after 30.002 s. This supports a
+repeatable response timeout at the local SMP state machine, not a proof
+of on-air delivery or deliberate rejection by the peer. The previous
+inventory-only session in this log is not part of this SMP trial.
+
+BTSnooz control unsuccessful: no BTSNOOP_LOG_SUMMARY section;
+official btsnooz.py reported "No btsnooz section found". The CFA files
+were 16-byte pre-session artifacts. No usable HCI capture. Two
+undated skip-dumping messages cannot be attributed to this trial.
+Zero explicit BT_CL markers is not proof of zero BT_CL traffic.
+No raw logs, identifiers or packet data are committed.
+
+Decision: close repeated bond and bugreport experiments on this
+configuration. Preserve ANT-05A as verified diagnostics, not pairing
+support. A future native transport implementation requires positive
+evidence of an alternate compatible public endpoint and a legitimate
+authentication/bonding handoff. Public GATT server access alone does
+not supply BT_CL; a public CoC socket requires a peer-provided PSM.
+No new APK, no guessed endpoints or arbitrary proprietary messages.
