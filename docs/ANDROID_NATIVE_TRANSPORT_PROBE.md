@@ -372,3 +372,65 @@ activation, IDS or readiness. Proprietary transport, authenticated PIN
 exchange and legitimate system bond handoff remain missing. No BT_CL/uIKE
 frames into unrelated attributes. Build, tests and device validation
 pending. Preserve agent-local instrumentation.
+
+## ANT-06C physical validation — 2026-12-08 UTC
+
+Owner-provided sanitized summaries and stack logcat. Android 16/API 36,
+Watch8,2 / watchOS 27.0.1. Agent reports local tested commit
+32595b12c1925b6b993bfe3bb1cf723fbf37e282, incorporating 5bd0842
+and prior local fixes. Reported core 1331/1331 and probe 37/37 tests,
+lint zero issues, assembleDebug successful, APK signature and installed
+artifact hash verified. These are agent-reported results for the local
+revision, not a fresh build of the remote branch. On-device offline
+control/pairing frame and X448 checks passed; no actual Apple auth.
+
+| Mode | Registered services | Link duration ms | Inbound reads | CCCD writes | Final bond |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Standard DIS | 1 | 45002 | 0 | 0 | NONE |
+| Compatibility profile | 2 | 45001 | 0 | 0 | NONE |
+| Companion assessment | 2 | 39145 | 0 | 0 | NONE |
+
+Combined mode observed server and client connected and remote inventory
+5 services/7 characteristics/5 descriptors, no Nano control. One
+authorized ordinary bond request entered BONDING, returned to NONE in
+30114 ms. No system prompt was confirmed. No new endpoint, real
+authentication, activation, IDS or readiness was established. The
+initial header was stale ANT-05A with version 0.4.6; after fresh scan
+ANT-06C. No raw device log or identity information committed.
+
+Controlled trial log markers:
+- 03:45:30.763 local SMP Pairing Request
+- 03:46:00.764 SMP_RSP_TIMEOUT (30.001 s); security level 0
+- post-bond idle timer 3000 ms; local termination at 03:46:03.828.
+This reproduces the earlier 30.002 and 30.003 s timeouts despite the
+local GATT compatibility profile and simultaneous client/server roles.
+The stack actually selected LE despite the generic transport request.
+No valid HCI capture; lack of logged BT_CL does not prove absence on air.
+
+Additional source comparison: each of the apparent CIDs 0x0052,
+0x0053, 0x0054 appears immediately following
+l2cu_allocate_ccb: is_dynamic=false, cid 0x0000; another 0x0055
+appears during the explicit SMP fixed-channel setup. AOSP
+l2cu_allocate_ccb assigns a pool-derived provisional local CID and
+runs allocation adjustment before l2cu_initialize_fixed_ccb assigns
+the actual fixed channel ID. The log sequence is consistent with that
+implementation, not positive evidence of a negotiated dynamic CoC.
+The precise OEM source is unavailable. No PSM observed. EATT count
+zero in the observed client ATT send markers. Do not treat these
+numbers as PSMs or infer a new stream.
+Reference:
+https://android.googlesource.com/platform/packages/modules/Bluetooth/+/4c1664bcb9199db8d3e6dd60bec818ecf9379760/system/stack/l2cap/l2c_utils.cc
+
+Decision: close the current Watch GATT profile / ordinary bond
+experiment. A positive control using a separate consenting test
+peer and a neutral standard GATT service can validate inbound callback
+instrumentation if needed, but is not evidence for Apple bootstrap and
+is not an additional dependency of the proposed production system.
+The next high-information research is a source-backed comparison
+with a successful modern Strategy 4 setup on already-supported
+hardware, restricted to sanitized transport metadata and legitimate
+authentication order. Public CoC needs a real peer-compatible PSM
+disclosure mechanism. No arbitrary service messages, blind PSM
+search, repeated SMP trial, credential extraction or security-policy
+change. No new APK until positive endpoint evidence warrants it.
+Keep application-level bridge alternative separate.
