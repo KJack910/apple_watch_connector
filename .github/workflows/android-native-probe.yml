@@ -33,6 +33,8 @@ jobs:
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
           "$manager" --sdk_root="$sdk" 'platforms;android-36' 'build-tools;34.0.0'
           test -f "$sdk/platforms/android-36/android.jar"
+      - name: Validate shared protocol core (offline JVM tests)
+        run: bash ./gradlew --no-daemon :core:test
       - name: Compile, unit test and lint probe
         run: bash ./gradlew --no-daemon :native-transport-probe:testDebugUnitTest :native-transport-probe:lintDebug :native-transport-probe:assembleDebug
       - uses: actions/upload-artifact@v4

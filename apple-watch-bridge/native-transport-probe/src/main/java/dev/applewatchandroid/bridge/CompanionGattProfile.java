@@ -9,7 +9,7 @@ import java.util.UUID;
  * strings, not a genuine device identity or evidence of authentication.
  */
 final class CompanionGattProfile {
-    enum Mode { STANDARD_DIS, COMPATIBILITY_PROFILE, COMPATIBILITY_WITH_SYSTEM_BOND }
+    enum Mode { STANDARD_DIS, COMPATIBILITY_PROFILE, COMPATIBILITY_WITH_SYSTEM_BOND, COMPANION_ASSESSMENT }
     static final UUID FIRMWARE = GattReadPlan.standard(0x2a26);
     static final UUID FE25 = GattReadPlan.standard(0xfe25);
     static boolean compatibility(Mode mode) { return mode != Mode.STANDARD_DIS; }

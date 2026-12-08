@@ -21,6 +21,8 @@ final class LocalGattServerProbe {
     private java.util.UUID awaitingService;
     private int servicesRegistered, cccd, cccdWrites, fixtureReads;
     private boolean bondStarted;
+    private BluetoothGatt assessmentClient;
+    private boolean assessmentClientConnected, assessmentInventory;
     private final Handler main = new Handler(Looper.getMainLooper());
     private BluetoothGattServer server;
     private BluetoothDevice selected;
@@ -38,6 +40,7 @@ final class LocalGattServerProbe {
         if (active() || systemBond.active()) return;
         mode = java.util.Objects.requireNonNull(selectedMode);
         awaitingService = null; servicesRegistered = 0; cccd = 0; cccdWrites = 0; fixtureReads = 0; bondStarted = false;
+        assessmentClientConnected = false; assessmentInventory = false;
         selected = device; long token = ++epoch;
         started = SystemClock.elapsedRealtime(); connectedAt = 0;
         registered = false; connected = false; connectQueued = false;
@@ -138,15 +141,65 @@ final class LocalGattServerProbe {
         }
         if (state == BluetoothProfile.STATE_CONNECTED && !connected) {
             connected = true; connectedAt = SystemClock.elapsedRealtime();
+            boolean assessment = mode == CompanionGattProfile.Mode.COMPANION_ASSESSMENT;
             boolean withBond = mode == CompanionGattProfile.Mode.COMPATIBILITY_WITH_SYSTEM_BOND;
-            main.postDelayed(() -> { if (current(token)) finish("OBSERVATION_COMPLETE"); }, withBond ? 70000 : 45000);
-            if (withBond) main.postDelayed(() -> {
-                if (!current(token) || !connected || bondStarted) return;
-                bondStarted = true;
-                log.accept("SERVER_BOND_PHASE; profile=" + mode + "; existingLink=true; explicitUserOptIn=true");
-                systemBond.start(selected);
-            }, 5000);
+            main.postDelayed(() -> { if (current(token)) finish("OBSERVATION_COMPLETE"); }, assessment ? 90000 : withBond ? 70000 : 45000);
+            if (assessment) startAssessmentClient(token);
+            else if (withBond) main.postDelayed(() -> requestBond(token), 5000);
         }
+    }
+    private void requestBond(long token) {
+        if (!current(token) || !connected || bondStarted) return;
+        bondStarted = true;
+        log.accept("SERVER_BOND_PHASE; profile=" + mode + "; existingLink=true; explicitUserOptIn=true");
+        systemBond.start(selected);
+    }
+    private void startAssessmentClient(long token) {
+        try {
+            assessmentClient = selected.connectGatt(context, false, new BluetoothGattCallback() {
+                @Override public void onConnectionStateChange(BluetoothGatt g, int status, int state) {
+                    main.post(() -> assessmentConnection(token,g,status,state));
+                }
+                @Override public void onServicesDiscovered(BluetoothGatt g, int status) {
+                    main.post(() -> assessmentServices(token,g,status));
+                }
+            }, BluetoothDevice.TRANSPORT_LE);
+            if (assessmentClient == null) { finish("ASSESSMENT_CLIENT_UNAVAILABLE"); return; }
+            main.postDelayed(() -> {
+                if (current(token) && !assessmentInventory) finish("ASSESSMENT_INVENTORY_TIMEOUT");
+            }, 15000);
+        } catch (RuntimeException error) { finish("ASSESSMENT_CLIENT_ERROR_" + error.getClass().getSimpleName()); }
+    }
+    private void assessmentConnection(long token, BluetoothGatt g, int status, int state) {
+        if (!current(token) || g != assessmentClient) return;
+        log.accept("ASSESSMENT_CLIENT_LINK status=" + status + "; state=" + state);
+        if (status != BluetoothGatt.GATT_SUCCESS || state == BluetoothProfile.STATE_DISCONNECTED) {
+            finish("ASSESSMENT_CLIENT_LINK_ENDED"); return;
+        }
+        if (state == BluetoothProfile.STATE_CONNECTED && !assessmentClientConnected) {
+            assessmentClientConnected = true;
+            try {
+                if (!g.discoverServices()) finish("ASSESSMENT_DISCOVERY_NOT_QUEUED");
+            } catch (RuntimeException error) { finish("ASSESSMENT_DISCOVERY_ERROR_" + error.getClass().getSimpleName()); }
+        }
+    }
+    private void assessmentServices(long token, BluetoothGatt g, int status) {
+        if (!current(token) || g != assessmentClient || assessmentInventory) return;
+        if (status != BluetoothGatt.GATT_SUCCESS) { finish("ASSESSMENT_DISCOVERY_FAILED_" + status); return; }
+        try {
+            GattInventory inventory = new GattInventory();
+            for (BluetoothGattService svc : g.getServices()) {
+                inventory.service(svc.getUuid());
+                for (BluetoothGattCharacteristic c : svc.getCharacteristics()) {
+                    inventory.characteristic(svc.getUuid(), c.getUuid(), c.getProperties());
+                    for (BluetoothGattDescriptor d : c.getDescriptors()) inventory.descriptor(d.getUuid());
+                }
+            }
+            assessmentInventory = true;
+            log.accept("ASSESSMENT_REMOTE_" + inventory.summary());
+            for (String line : inventory.lines()) log.accept(line);
+            main.postDelayed(() -> requestBond(token), 5000);
+        } catch (RuntimeException error) { finish("ASSESSMENT_INVENTORY_ERROR_" + error.getClass().getSimpleName()); }
     }
     private void read(long token, BluetoothDevice peer, int requestId, int offset, BluetoothGattCharacteristic characteristic) {
         if (!current(token)) return;
@@ -214,8 +267,17 @@ final class LocalGattServerProbe {
                 + "; reads=" + reads + "; responsesQueued=" + responsesQueued + "; deniedWrites=" + deniedWrites
                 + "; sessionDurationMs=" + (now - started) + "; connectedDurationMs=" + (connectedAt == 0 ? 0 : now - connectedAt)
                 + "; systemBondState=" + bond + "; discoveryRequestsVisible=false; bootstrap=UNVERIFIED; watchReady=false; applicationPayloadWrites=false");
+        if (mode == CompanionGattProfile.Mode.COMPANION_ASSESSMENT) {
+            log.accept(CompanionAssessment.report(registered, connected, assessmentClientConnected, assessmentInventory,
+                    reads, cccdWrites, bondStarted, bond));
+        }
+        BluetoothGatt client = assessmentClient; assessmentClient = null;
         BluetoothGattServer old = server; BluetoothDevice peer = selected;
         server = null; selected = null; ++epoch; main.removeCallbacksAndMessages(null);
+        if (client != null) {
+            try { client.disconnect(); } catch (RuntimeException ignored) {}
+            try { client.close(); } catch (RuntimeException ignored) {}
+        }
         if (old != null) {
             try { old.cancelConnection(peer); } catch (RuntimeException ignored) {}
             try { old.clearServices(); } catch (RuntimeException ignored) {}

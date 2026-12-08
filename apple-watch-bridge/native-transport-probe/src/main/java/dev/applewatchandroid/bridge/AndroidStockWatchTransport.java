@@ -89,7 +89,7 @@ final class AndroidStockWatchTransport implements NativeWatchTransport {
     @Override public void scan(boolean legacyOnly) {
         stop();
         if (closed) return;
-        log("milestone=ANT-06B; probeVersion=0.4.5; androidRelease=" + android.os.Build.VERSION.RELEASE + "; androidApi=" + android.os.Build.VERSION.SDK_INT + "; watchReady=false; pairing=NOT_IMPLEMENTED");
+        log("milestone=ANT-06C; probeVersion=0.4.6; androidRelease=" + android.os.Build.VERSION.RELEASE + "; androidApi=" + android.os.Build.VERSION.SDK_INT + "; watchReady=false; pairing=NOT_IMPLEMENTED");
         for (Capability capability : Capability.values()) log("CAPABILITY " + capability + "=" + NativeWatchTransport.availability(capability));
         long token = evidence.begin(ProbeEvidence.Stage.SCANNING);
         try {

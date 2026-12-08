@@ -27,6 +27,17 @@ public final class NativeProbeActivity extends Activity {
         TextView info = new TextView(this);
         info.setText("Stock Android · Discovery, GATT inventory and optional notification observation. Select only your own Watch. No application payload writes.");
         layout.addView(info);
+        Button coreCheck = new Button(this); coreCheck.setText("Run offline pairing core check"); layout.addView(coreCheck);
+        coreCheck.setOnClickListener(v -> {
+            coreCheck.setEnabled(false);
+            new Thread(() -> {
+                String result;
+                try { result = PairingCoreCheck.run().report(); }
+                catch (RuntimeException | LinkageError error) { result = "LOCAL_CORE_CHECK result=ERROR; type=" + error.getClass().getSimpleName() + "; watchReady=false"; }
+                final String message = result;
+                runOnUiThread(() -> { if (!isDestroyed()) { log(message); coreCheck.setEnabled(true); } });
+            }, "offline-pairing-core-check").start();
+        });
         Button scan = new Button(this); scan.setText("Scan for 15 seconds"); layout.addView(scan);
         scan.setOnClickListener(v -> requestScan(false));
         Button legacy = new Button(this); legacy.setText("Scan legacy advertisements only"); layout.addView(legacy);
@@ -70,16 +81,19 @@ public final class NativeProbeActivity extends Activity {
                         .setPositiveButton("Observe", (dialog, which) -> transport.inspectLocalGattServer(candidate.id(), CompanionGattProfile.Mode.STANDARD_DIS))
                         .show());
                 for (CompanionGattProfile.Mode mode : new CompanionGattProfile.Mode[]{
-                        CompanionGattProfile.Mode.COMPATIBILITY_PROFILE, CompanionGattProfile.Mode.COMPATIBILITY_WITH_SYSTEM_BOND}) {
-                    boolean withBond = mode == CompanionGattProfile.Mode.COMPATIBILITY_WITH_SYSTEM_BOND;
+                        CompanionGattProfile.Mode.COMPATIBILITY_PROFILE, CompanionGattProfile.Mode.COMPATIBILITY_WITH_SYSTEM_BOND,
+                        CompanionGattProfile.Mode.COMPANION_ASSESSMENT}) {
+                    boolean assessment = mode == CompanionGattProfile.Mode.COMPANION_ASSESSMENT;
+                    boolean withBond = mode == CompanionGattProfile.Mode.COMPATIBILITY_WITH_SYSTEM_BOND || assessment;
                     Button compat = new Button(NativeProbeActivity.this);
-                    compat.setText(withBond ? "Test upstream profile + Android bond" : "Test upstream GATT compatibility profile");
+                    compat.setText(assessment ? "Evaluate companion pairing prerequisites" : withBond ? "Test upstream profile + Android bond" : "Test upstream GATT compatibility profile");
                     compat.setEnabled(candidate.connectable());
                     peers.addView(compat);
                     compat.setOnClickListener(v -> new android.app.AlertDialog.Builder(NativeProbeActivity.this)
                             .setTitle("Upstream compatibility fixture")
                             .setMessage("Own unpaired Watch only. Exposes generic iPhone metadata and static FE25 attribute from upstream, only to the selected peer. Does not authenticate as an iPhone. No advertising, private credentials or pairing messages. "
-                                    + (withBond ? "After 5 seconds of connection, one ordinary Android pairing request is made. It may create a saved bond; confirm expected system prompts yourself. Stop ends observation, not OS pairing." : "No bond request.")
+                                    + (assessment ? "The phone also opens a GATT client and inventories remote services. After successful inventory plus 5 seconds, one ordinary Android bond is requested. " : "")
+                                    + (withBond ? "A system bond may persist; confirm expected prompts yourself. Stop ends observation, not OS pairing." : "No bond request.")
                                     + " Wait for SERVER_SUMMARY.")
                             .setNegativeButton("Cancel", null)
                             .setPositiveButton("Run test", (dialog, which) -> transport.inspectLocalGattServer(candidate.id(), mode))

@@ -345,3 +345,30 @@ handled by Android. The known uIKE/BT_CL stream still has no public
 transport; do not send its frames through unrelated GATT characteristics.
 Compile, lint and device validation pending. Preserve agent-local
 instrumentation. No changes to main.
+
+## ANT-06C — Companion pairing prerequisite assessment (0.4.6)
+
+The probe adds an offline runtime check using actual shared IkeV2Codec
+and X448: control/pairing SA_INIT construction, split uIKE frame decode
+and local X448 agreement with synthetic key material. No radio, Watch
+PIN, real device key or Apple authentication. Output is booleans only.
+Run separately and export before starting scan (scan clears report).
+CI runs the existing full core:test suite including offline IKEv2,
+GSPM, ML-KEM, ERTM, fixed-channel routing and NetworkRelay regression
+tests. These are JVM tests, not on-Watch proof.
+
+COMPANION_ASSESSMENT hosts the existing compatibility GATT server,
+opens a public GATT client to the selected peer, and inventories remote
+attributes while the server is registered. No proprietary writes.
+One owner-approved ordinary system bond follows successful inventory
+and a 5-second delay. SDK client/server states do not prove two ACLs.
+Inventory deadline 15 s, observation up to 90 s from server connection.
+Both clients closed on finish. Earlier modes remain available.
+
+Export LOCAL_CORE_CHECK separately and session SERVER_SUMMARY,
+SYSTEM_BOND_SUMMARY (if attempted) and COMPANION_ASSESSMENT.
+No successful GATT or system bond is interpreted as Apple authentication,
+activation, IDS or readiness. Proprietary transport, authenticated PIN
+exchange and legitimate system bond handoff remain missing. No BT_CL/uIKE
+frames into unrelated attributes. Build, tests and device validation
+pending. Preserve agent-local instrumentation.
