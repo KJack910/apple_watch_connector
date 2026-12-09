@@ -75,3 +75,7 @@ IP_CONTROL_SUMMARY endpoint=UNVERIFIED; authenticatedSession=UNVERIFIED; transpo
 ```
 
 All seven local operations passed; tunnel feature is advertised. This is not a tunnel creation or a Watch communication result. Endpoint remains BLOCKED_ENDPOINT. Next optional local positive control: build a transport-mode transform with fresh synthetic key material and attach it only to an app-owned loopback socket. It does not resolve peer authorization or tunnel-mode requirements.
+
+## ANT-11C — local transport-mode attachment (probe 0.4.9 / code 13)
+
+A new local-only check uses public IpSecTransform.Builder and IpSecManager.applyTransportModeTransform with randomly generated, ephemeral AES-GCM material, attaching an outbound transform to an app-owned loopback UDP socket. The socket is closed before the transform; temporary resources are released. No packet is sent, no remote endpoint is contacted, no saved pair or secret is accessed. IPSEC_ATTACH_V4 and IPSEC_ATTACH_V6 separately report whether construction and attachment return successfully; neither establishes encrypted traffic, tunnel mode, remote peer authentication, or watchOS compatibility. A failure is an observation about this specific local configuration, not proof of universal impossibility. References: https://developer.android.com/reference/android/net/IpSecTransform.Builder and https://developer.android.com/reference/android/net/IpSecManager . Hardware test pending. Do not equate this local control with resolution of BLOCKED_ENDPOINT.
