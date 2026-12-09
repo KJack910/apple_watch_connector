@@ -27,3 +27,17 @@ Target: existing Companion and Bridge on locked, unrooted Android, no persistent
 ## Current outcome
 
 BLOCKED_ENDPOINT. No new APK or protocol modification justified from current evidence. One-time USB setup is a separate, optional relaxation of original strict requirements. Do not describe the original fork as supporting standalone stock operation until the physical gates pass. Existing limitations of upstream features (including calls/audio) remain.
+
+## ANT-11A offline evidence classifier
+
+`tools/ant11_evidence.py` is a standard-library-only classifier for owner-reported observations. It does not communicate with devices, import pair secrets, change networking or create an authenticated endpoint.
+
+```sh
+python3 tools/ant11_evidence.py --self-test
+python3 tools/ant11_evidence.py --template > observations.json
+python3 tools/ant11_evidence.py --input observations.json
+```
+
+Record true only for an observed condition, false for a documented negative result, and null for an untested condition. Keep underlying, redacted evidence separately. The existing owner-authorized pairing on the rooted reference phone can serve as the baseline; no new pairing, USB setup, reset or pair transfer is required for this observational step. During the isolated trial the reference phone must not participate. Watch Bluetooth-off is a conservative test control, not a production requirement. If no authorized companion IP endpoint is available, leave the endpoint gate unresolved and stop.
+
+The classifier reports the first unsatisfied gate and distinguishes negative from unknown evidence. Even complete inputs produce only REPORTED_AUTONOMY_CANDIDATE, never independent verification or production readiness. Synthetic unit tests do not change the physical outcome BLOCKED_ENDPOINT.
