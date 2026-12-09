@@ -93,3 +93,29 @@ Run the new **Run advanced IP validation (ANT-12)** button once on the target st
 ANT-12 intentionally does not implement a native Watch service or identify an undocumented endpoint. The actual IP endpoint and independently established authenticated session remain prerequisites. The guided test makes missing evidence explicit and is not itself a connection test when no stock companion endpoint is available.
 
 Public API references: https://developer.android.com/reference/android/net/IpSecAlgorithm ; https://developer.android.com/reference/android/net/IpSecTransform.Builder ; https://developer.android.com/reference/android/net/IpSecManager .
+
+## ANT-12 physical result — 2026-12-09
+
+Owner-reported output from probe 0.5.0 on OPPO Android 16 / SDK 36. Build 48356020679 passed compilation, unit-test task and lint. The following local observations were reported:
+
+```text
+NETWORK_SNAPSHOT wifiVisible=true; wifiIPv4Present=true; wifiIPv6Present=true; vpnVisible=false; instantaneous=true
+TCP_LOOPBACK_V4=PASS
+UDP_LOOPBACK_V4=PASS
+TCP_LOOPBACK_V6=PASS
+UDP_LOOPBACK_V6=PASS
+IPSEC_ATTACH_V4=PASS
+IPSEC_ATTACH_V6=PASS
+IPSEC_SPI_V4=PASS
+IPSEC_SPI_V6=PASS
+IPSEC_UDP_ENCAP=PASS
+IPSEC_GCM128_V4=plaintext=NOT_OBSERVED; protected=MATCH; wireEncryption=UNVERIFIED
+IPSEC_GCM256_V4=plaintext=NOT_OBSERVED; protected=MATCH; wireEncryption=UNVERIFIED
+IPSEC_GCM128_V6=plaintext=NOT_OBSERVED; protected=MATCH; wireEncryption=UNVERIFIED
+IPSEC_GCM256_V6=plaintext=NOT_OBSERVED; protected=MATCH; wireEncryption=UNVERIFIED
+IPSEC_GCM128_V4_ENCAP=plaintext=NOT_OBSERVED; protected=MATCH; wireEncryption=UNVERIFIED
+IPSEC_TUNNEL_FEATURE=true
+IP_CONTROL_SUMMARY endpoint=UNVERIFIED; authenticatedSession=UNVERIFIED; transport=LOCAL_CONTROL_ONLY; watchReady=false; pairing=NOT_IMPLEMENTED; applicationPayloadWrites=false
+```
+
+All nine preliminary operations passed; all five local datagram scenarios matched the expected bounded positive/negative observations. The owner did not submit WATCH_ISOLATION_SUMMARY. No independent wire observation, remote peer reachability, actual tunnel-mode construction, peer authentication, or native Watch service has been demonstrated. Endpoint remains BLOCKED_ENDPOINT. Do not equate transport-mode loopback delivery with operational Watch support. Further local crypto repetitions are not the priority; obtain the existing guided isolation observations without resetting or transferring the pair, and establish an authorized endpoint before implementing real peer transport.
