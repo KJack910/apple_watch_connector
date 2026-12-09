@@ -18,7 +18,7 @@ final class StockIpCapabilityProbe {
     interface Check { boolean run() throws Exception; }
 
     static String run(Context context) {
-        StringBuilder report = new StringBuilder("IP_CONTROL_BEGIN milestone=ANT-11B; SDK=")
+        StringBuilder report = new StringBuilder("IP_CONTROL_BEGIN milestone=ANT-11C; SDK=")
                 .append(android.os.Build.VERSION.SDK_INT).append('\n');
         report.append(snapshot(context)).append('\n');
         append(report, "TCP_LOOPBACK_V4", () -> IpLoopbackControl.tcp(false));
@@ -28,8 +28,10 @@ final class StockIpCapabilityProbe {
         IpSecManager manager = context.getSystemService(IpSecManager.class);
         if (manager == null) {
             report.append("IPSEC_SPI_V4=UNAVAILABLE\nIPSEC_SPI_V6=UNAVAILABLE\n")
-                    .append("IPSEC_UDP_ENCAP=UNAVAILABLE\n");
+                    .append("IPSEC_UDP_ENCAP=UNAVAILABLE\nIPSEC_ATTACH_V4=UNAVAILABLE\nIPSEC_ATTACH_V6=UNAVAILABLE\n");
         } else {
+            append(report, "IPSEC_ATTACH_V4", () -> LocalIpSecTransformControl.run(context, manager, false));
+            append(report, "IPSEC_ATTACH_V6", () -> LocalIpSecTransformControl.run(context, manager, true));
             append(report, "IPSEC_SPI_V4", () -> allocate(manager, false));
             append(report, "IPSEC_SPI_V6", () -> allocate(manager, true));
             append(report, "IPSEC_UDP_ENCAP", () -> {
