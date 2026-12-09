@@ -28,12 +28,12 @@ public final class NativeProbeActivity extends Activity {
         TextView info = new TextView(this);
         info.setText("Stock Android · Discovery, GATT inventory and optional notification observation. Select only your own Watch. No application payload writes.");
         layout.addView(info);
-        Button ipControl = new Button(this); ipControl.setText("Check stock IP capabilities (ANT-11B)"); layout.addView(ipControl);
+        Button ipControl = new Button(this); ipControl.setText("Check stock IP capabilities (ANT-11C)"); layout.addView(ipControl);
         ipControl.setOnClickListener(v -> {
             if (association.active()) { log("ASSOCIATION_PENDING; finish system chooser first"); return; }
             new android.app.AlertDialog.Builder(this)
                     .setTitle("Run local IP controls?")
-                    .setMessage("Checks network availability without recording addresses, local IPv4/IPv6 TCP and UDP loopback, and temporary public IPsec resources. No Watch traffic, remote connections, VPN, credentials or pairing changes.")
+                    .setMessage("Checks network availability without recording addresses, local IPv4/IPv6 TCP and UDP loopback, and temporary public IPsec resources and local transform attachment with synthetic keys. No Watch traffic, remote connections, VPN, credentials or pairing changes.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Check", (dialog, which) -> {
                         transport.stop();
@@ -197,7 +197,7 @@ public final class NativeProbeActivity extends Activity {
             }
             @Override public void onReport(String line) { log(line); }
         });
-        log("milestone=ANT-11B; probeVersion=0.4.8; SDK=" + android.os.Build.VERSION.SDK_INT + "; watchReady=false; pairing=NOT_IMPLEMENTED");
+        log("milestone=ANT-11C; probeVersion=0.4.9; SDK=" + android.os.Build.VERSION.SDK_INT + "; watchReady=false; pairing=NOT_IMPLEMENTED");
     }
     private void confirmRead(Runnable action) {
         new android.app.AlertDialog.Builder(this).setTitle("Read-only GATT controls")
