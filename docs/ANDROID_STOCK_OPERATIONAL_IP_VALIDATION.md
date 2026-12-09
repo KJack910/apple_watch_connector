@@ -41,3 +41,18 @@ python3 tools/ant11_evidence.py --input observations.json
 Record true only for an observed condition, false for a documented negative result, and null for an untested condition. Keep underlying, redacted evidence separately. The existing owner-authorized pairing on the rooted reference phone can serve as the baseline; no new pairing, USB setup, reset or pair transfer is required for this observational step. During the isolated trial the reference phone must not participate. Watch Bluetooth-off is a conservative test control, not a production requirement. If no authorized companion IP endpoint is available, leave the endpoint gate unresolved and stop.
 
 The classifier reports the first unsatisfied gate and distinguishes negative from unknown evidence. Even complete inputs produce only REPORTED_AUTONOMY_CANDIDATE, never independent verification or production readiness. Synthetic unit tests do not change the physical outcome BLOCKED_ENDPOINT.
+
+## ANT-11B stock IP positive controls (probe 0.4.8 / code 12)
+
+Source implementation adds an explicitly user-triggered **Check stock IP capabilities (ANT-11B)** action to the existing separate native probe. It does not update the production Bridge or touch its saved pairing. It requests normal INTERNET and ACCESS_NETWORK_STATE permissions, observes a one-shot redacted Wi-Fi/IPv4/IPv6/VPN snapshot, exchanges fixed synthetic data bidirectionally on ephemeral loopback TCP/UDP sockets for each address family, and tries temporary public IpSecManager SPI and UDP encapsulation resource allocations (no tunnel, transform, key or remote traffic). All resources are closed. No IP address, port, SPI value, network identifier, credentials or application payloads are exported.
+
+Android references: https://developer.android.com/reference/android/net/IpSecManager ; https://developer.android.com/reference/android/net/ConnectivityManager ; https://developer.android.com/reference/android/content/pm/PackageManager#FEATURE_IPSEC_TUNNELS . An advertised tunnel feature does not imply access to privileged tunnel APIs. WatchWitch's documented proof of concept was tested on old OS versions, requires privileged setup and does not establish watchOS 27 compatibility. Independent watchOS apps also have separate low-level networking restrictions (https://developer.apple.com/documentation/technotes/tn3135-low-level-networking-on-watchOS).
+
+### Physical control protocol
+
+1. Install the separate debug probe 0.4.8 only, leaving original paired software/data intact. Connect OPPO to normal trusted Wi-Fi.
+2. Open probe and select Check stock IP capabilities (ANT-11B), confirm, wait for IP_CONTROL_SUMMARY and export redacted report. No Watch pairing, reset, root, dongle, VPN or second device is required for this control.
+3. Record per-family TCP/UDP and allocation outcomes. Compare the Wi-Fi snapshot after disconnecting/reconnecting Wi-Fi if useful. Local loopback can pass without Wi-Fi.
+4. Treat local successes only as phone capability evidence. IPSEC_SPI and IPSEC_UDP_ENCAP only prove resource allocation. No test establishes peer reachability, authenticated session, IDS readiness, or native features. The endpoint gate remains BLOCKED_ENDPOINT until authorized peer evidence is available. Do not extrapolate or scan endpoints.
+
+Five JVM tests cover IPv4 TCP/UDP, IPv6 TCP/UDP (explicitly skipped if host has no IPv6 loopback), and address-family/loopback invariants. Android compilation and lint require the existing workflow; physical resource allocation results require the phone. The original pair need not be modified.
