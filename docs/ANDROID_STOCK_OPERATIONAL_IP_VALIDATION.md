@@ -129,3 +129,19 @@ The new **Observe Watch IP ingress (ANT-13)** action is a direct, bounded, recei
 Test: confirm baseline on original companion; preserve pairing; use own trusted LAN, verify Watch IP and Wi-Fi, isolate root host/OTG and Watch Bluetooth/cellular as feasible. Start observation, keep probe open, use normal Watch user controls if appropriate. Share WATCH_INGRESS_BIND, WATCH_INGRESS_LISTEN, WATCH_INGRESS_COUNT and WATCH_INGRESS_SUMMARY along with the ANT-12 isolation report. Restore connectivity. A selected-IP datagram is evidence of delivery to this app, not authorization. No datagrams is inconclusive, especially if Watch is still configured to address the previous companion. Do not modify the paired address to make this test pass. No listener available is a distinct negative capability result. Three JVM tests cover IPv4 scope, subnet checks and header-shape classification. Build and physical ingress pending at implementation time.
 
 Next production implementation remains conditional on a supported/owner-authorized endpoint and authenticated peer acceptance; no simulated readiness.
+
+## ANT-13 physical ingress result — 2026-12-09
+
+Owner-reported logs, OPPO Android 16 SDK 36, probe 0.5.1. The supplied reports include repeated observations; run labels and independent isolation conditions were not included, so do not assign each log to a particular power state or count duplicates as independent trials. All reported observation windows have the same outcome:
+
+```text
+WATCH_INGRESS_BIND port=500; result=ERROR:BindException
+WATCH_INGRESS_BIND port=4500; result=PASS
+WATCH_INGRESS_LISTEN windowSeconds=45; peerFilter=OWNER_SELECTED; responses=false
+WATCH_INGRESS_COUNT port=4500; selectedIpPackets=0; ikev2Shaped=0; espShaped=0; other=0
+WATCH_INGRESS_SUMMARY result=NO_SELECTED_IP_DATAGRAM; sourceIdentity=UNVERIFIED; endpoint=UNVERIFIED; authenticatedSession=UNVERIFIED; watchReady=false; responses=false
+```
+
+Port 500 bind failed; the exception class alone does not establish whether the cause was access policy, an existing bind, or another address/resource condition. Port 4500 bind succeeded, but no selected-source datagram arrived in the observation windows. This does not establish that the Watch emitted no IP traffic. The Watch is paired to the rooted reference phone, not the OPPO. No authorized destination on the OPPO is established. IPv6 and other negotiated transports were not observed.
+
+Design correction: standard IKE UDP ports were used as a hypothesis, not a confirmed watchOS 27 companion endpoint. WatchWitch (PoPETs 2025, section 5.2/Figure 9, https://doi.org/10.56553/popets-2025-0121) describes a separately configured Wi-Fi endpoint and a different IKE listener configuration; section 5.4 also identifies tunnel-mode limitations. Do not extrapolate its setup to this pair or OS. Further speculative listeners or repeat local crypto tests are not justified. Next gate: inspect supported upstream companion connection/transfer features and collect a positive control for an explicitly authorized network session (or a user-installed independent Watch app if pursuing a separate, reduced-scope product). Preserve existing pairing and device authorization; do not redirect another device's protected session or import identity material. Physical native autonomy remains NOT_DEMONSTRATED / BLOCKED_ENDPOINT.
