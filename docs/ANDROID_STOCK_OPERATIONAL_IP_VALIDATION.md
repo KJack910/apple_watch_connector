@@ -56,3 +56,22 @@ Android references: https://developer.android.com/reference/android/net/IpSecMan
 4. Treat local successes only as phone capability evidence. IPSEC_SPI and IPSEC_UDP_ENCAP only prove resource allocation. No test establishes peer reachability, authenticated session, IDS readiness, or native features. The endpoint gate remains BLOCKED_ENDPOINT until authorized peer evidence is available. Do not extrapolate or scan endpoints.
 
 Five JVM tests cover IPv4 TCP/UDP, IPv6 TCP/UDP (explicitly skipped if host has no IPv6 loopback), and address-family/loopback invariants. Android compilation and lint require the existing workflow; physical resource allocation results require the phone. The original pair need not be modified.
+
+## ANT-11B physical result — 2026-12-09
+
+Owner-reported output, OPPO Android 16 SDK 36, probe 0.4.8; APK workflow 48352310119 completed successfully. No independent physical observation by the developer.
+
+```text
+NETWORK_SNAPSHOT wifiVisible=true; wifiIPv4Present=true; wifiIPv6Present=true; vpnVisible=false; instantaneous=true
+TCP_LOOPBACK_V4=PASS
+UDP_LOOPBACK_V4=PASS
+TCP_LOOPBACK_V6=PASS
+UDP_LOOPBACK_V6=PASS
+IPSEC_SPI_V4=PASS
+IPSEC_SPI_V6=PASS
+IPSEC_UDP_ENCAP=PASS
+IPSEC_TUNNEL_FEATURE=true
+IP_CONTROL_SUMMARY endpoint=UNVERIFIED; authenticatedSession=UNVERIFIED; transport=LOCAL_CONTROL_ONLY; watchReady=false; pairing=NOT_IMPLEMENTED; applicationPayloadWrites=false
+```
+
+All seven local operations passed; tunnel feature is advertised. This is not a tunnel creation or a Watch communication result. Endpoint remains BLOCKED_ENDPOINT. Next optional local positive control: build a transport-mode transform with fresh synthetic key material and attach it only to an app-owned loopback socket. It does not resolve peer authorization or tunnel-mode requirements.
