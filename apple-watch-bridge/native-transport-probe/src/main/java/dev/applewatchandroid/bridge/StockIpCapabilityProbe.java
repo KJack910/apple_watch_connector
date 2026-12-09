@@ -18,7 +18,7 @@ final class StockIpCapabilityProbe {
     interface Check { boolean run() throws Exception; }
 
     static String run(Context context) {
-        StringBuilder report = new StringBuilder("IP_CONTROL_BEGIN milestone=ANT-11C; SDK=")
+        StringBuilder report = new StringBuilder("IP_CONTROL_BEGIN milestone=ANT-12; SDK=")
                 .append(android.os.Build.VERSION.SDK_INT).append('\n');
         report.append(snapshot(context)).append('\n');
         append(report, "TCP_LOOPBACK_V4", () -> IpLoopbackControl.tcp(false));
@@ -39,6 +39,18 @@ final class StockIpCapabilityProbe {
                     return socket.getPort() > 0;
                 }
             });
+        }
+        if (manager != null) {
+            for (boolean ipv6 : new boolean[]{false, true}) {
+                for (int bits : new int[]{128, 256}) {
+                    report.append("IPSEC_GCM").append(bits).append(ipv6 ? "_V6=" : "_V4=")
+                            .append(LocalProtectedDatagramControl.run(context, manager, ipv6, bits, false)).append('\n');
+                }
+            }
+            report.append("IPSEC_GCM128_V4_ENCAP=")
+                    .append(LocalProtectedDatagramControl.run(context, manager, false, 128, true)).append('\n');
+        } else {
+            report.append("PROTECTED_DATAGRAM_MATRIX=UNAVAILABLE\n");
         }
         report.append("IPSEC_TUNNEL_FEATURE=")
                 .append(context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_IPSEC_TUNNELS))
