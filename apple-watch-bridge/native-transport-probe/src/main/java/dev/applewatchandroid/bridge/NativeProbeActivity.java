@@ -12,6 +12,8 @@ public final class NativeProbeActivity extends Activity {
     private NativeWatchTransport transport;
     private CompanionAssociationProbe association;
     private boolean legacyOnly;
+    private WatchIpIngressProbe ingress;
+    private long ingressEpoch;
     private LinearLayout peers;
     private TextView output;
     private final StringBuilder report = new StringBuilder();
@@ -53,6 +55,35 @@ public final class NativeProbeActivity extends Activity {
             transport.stop();
             WatchIsolationChecklist.show(this, this::log);
         });
+        Button ingressButton = new Button(this); ingressButton.setText("Observe Watch IP ingress (ANT-13)"); layout.addView(ingressButton);
+        ingressButton.setOnClickListener(v -> {
+            if (association.active()) { log("ASSOCIATION_PENDING; finish system chooser first"); return; }
+            EditText address = new EditText(this);
+            address.setHint("Private IPv4 of your own Watch");
+            address.setSingleLine(true);
+            address.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Receive-only Watch observation")
+                    .setMessage("Use the IPv4 address of your own Watch from trusted Wi-Fi settings or your router. For 45 seconds the app listens on available local IKE UDP sockets, filters to that address, and reports only counts. Keep this screen open. No responses, identity changes, authentication, or pairing. A missing packet is inconclusive.")
+                    .setView(address)
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Observe", (dialog, which) -> {
+                        stopIngress();
+                        transport.stop();
+                        final long epoch = ++ingressEpoch;
+                        try {
+                            ingress = new WatchIpIngressProbe(this, address.getText().toString(),
+                                    line -> runOnUiThread(() -> {
+                                        if (!isDestroyed() && ingressEpoch == epoch) log(line);
+                                    }));
+                            ingress.start();
+                        } catch (Exception error) {
+                            log("WATCH_INGRESS_INVALID_PEER; use a private IPv4 address");
+                        }
+                    }).show();
+        });
+        Button ingressStop = new Button(this); ingressStop.setText("Stop Watch IP observation"); layout.addView(ingressStop);
+        ingressStop.setOnClickListener(v -> { stopIngress(); log("WATCH_INGRESS_STOPPED; watchReady=false"); });
         Button coreCheck = new Button(this); coreCheck.setText("Run offline pairing core check"); layout.addView(coreCheck);
         coreCheck.setOnClickListener(v -> {
             coreCheck.setEnabled(false);
@@ -203,7 +234,7 @@ public final class NativeProbeActivity extends Activity {
             }
             @Override public void onReport(String line) { log(line); }
         });
-        log("milestone=ANT-12; probeVersion=0.5.0; SDK=" + android.os.Build.VERSION.SDK_INT + "; watchReady=false; pairing=NOT_IMPLEMENTED");
+        log("milestone=ANT-13; probeVersion=0.5.1; SDK=" + android.os.Build.VERSION.SDK_INT + "; watchReady=false; pairing=NOT_IMPLEMENTED");
     }
     private void confirmRead(Runnable action) {
         new android.app.AlertDialog.Builder(this).setTitle("Read-only GATT controls")
@@ -233,7 +264,12 @@ public final class NativeProbeActivity extends Activity {
         if (report.length() > 20000) return;
         report.append(line).append('\n'); output.setText(report.toString());
     }
+    private void stopIngress() {
+        ingressEpoch++;
+        if (ingress != null) { ingress.close(); ingress = null; }
+    }
     @Override protected void onStop() {
+        stopIngress();
         // Android's own pairing dialog may temporarily cover the activity.
         // Keep only the bounded bond observer alive; all other operations stop.
         if (!transport.systemBondObservationActive()) transport.stop();
@@ -243,5 +279,5 @@ public final class NativeProbeActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == CompanionAssociationProbe.REQUEST_CODE) association.activityResult(resultCode);
     }
-    @Override protected void onDestroy() { association.close(); transport.close(); super.onDestroy(); }
+    @Override protected void onDestroy() { stopIngress(); association.close(); transport.close(); super.onDestroy(); }
 }
