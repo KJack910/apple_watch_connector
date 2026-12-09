@@ -28,12 +28,12 @@ public final class NativeProbeActivity extends Activity {
         TextView info = new TextView(this);
         info.setText("Stock Android · Discovery, GATT inventory and optional notification observation. Select only your own Watch. No application payload writes.");
         layout.addView(info);
-        Button ipControl = new Button(this); ipControl.setText("Check stock IP capabilities (ANT-11C)"); layout.addView(ipControl);
+        Button ipControl = new Button(this); ipControl.setText("Run advanced IP validation (ANT-12)"); layout.addView(ipControl);
         ipControl.setOnClickListener(v -> {
             if (association.active()) { log("ASSOCIATION_PENDING; finish system chooser first"); return; }
             new android.app.AlertDialog.Builder(this)
                     .setTitle("Run local IP controls?")
-                    .setMessage("Checks network availability without recording addresses, local IPv4/IPv6 TCP and UDP loopback, and temporary public IPsec resources and local transform attachment with synthetic keys. No Watch traffic, remote connections, VPN, credentials or pairing changes.")
+                    .setMessage("Checks network availability without recording addresses, local IPv4/IPv6 TCP and UDP loopback, and temporary public IPsec resources, synthetic local protected UDP delivery and plaintext controls. No Watch traffic, remote connections, VPN, credentials or pairing changes.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Check", (dialog, which) -> {
                         transport.stop();
@@ -46,6 +46,12 @@ public final class NativeProbeActivity extends Activity {
                             runOnUiThread(() -> { if (!isDestroyed()) { log(message); ipControl.setEnabled(true); } });
                         }, "stock-ip-control").start();
                     }).show();
+        });
+        Button isolation = new Button(this); isolation.setText("Record Watch isolation test (ANT-12)"); layout.addView(isolation);
+        isolation.setOnClickListener(v -> {
+            if (association.active()) { log("ASSOCIATION_PENDING; finish system chooser first"); return; }
+            transport.stop();
+            WatchIsolationChecklist.show(this, this::log);
         });
         Button coreCheck = new Button(this); coreCheck.setText("Run offline pairing core check"); layout.addView(coreCheck);
         coreCheck.setOnClickListener(v -> {
@@ -197,7 +203,7 @@ public final class NativeProbeActivity extends Activity {
             }
             @Override public void onReport(String line) { log(line); }
         });
-        log("milestone=ANT-11C; probeVersion=0.4.9; SDK=" + android.os.Build.VERSION.SDK_INT + "; watchReady=false; pairing=NOT_IMPLEMENTED");
+        log("milestone=ANT-12; probeVersion=0.5.0; SDK=" + android.os.Build.VERSION.SDK_INT + "; watchReady=false; pairing=NOT_IMPLEMENTED");
     }
     private void confirmRead(Runnable action) {
         new android.app.AlertDialog.Builder(this).setTitle("Read-only GATT controls")
