@@ -34,3 +34,29 @@ Request an upstream maintainer review of whether a supported, owner-authorized s
 - https://github.com/seemoo-lab/watchwitch
 - https://developer.android.com/dma-interop-request
 - https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX%3A52025DMA100203
+
+
+## ANT-15 — public evidence review (2026-12-10)
+
+- Android BluetoothSocketSettings.Builder documentation (updated 2026-08-03) exposes LE sockets by dynamic PSM, not arbitrary fixed CID. Bluetooth SIG L2CAP specifications distinguish service multiplexers and channel identifiers. No documented public fixed-channel adapter was identified.
+- Apple Platform Security documents authenticated pairing for watchOS 26+ with iOS 26+ and independently protected Bluetooth, Wi-Fi and cellular links. A transport is not an authorization mechanism.
+- WatchWitch (PoPETs 2025, sections 5.2 and 5.4) relies on privileged reference setup, occasional reference phone discovery and rooted Android tunnel networking. The ANT-12 transport-mode loopback result does not resolve its tunnel-mode or authorization limitations. ANT-13 did not test a known authorized destination.
+- Newly reviewed practical alternative: Merge Watch publicly describes its Android app as BLE peripheral and its watchOS app as BLE central, plus optional encrypted relay/push. Its App Store listing advertises notifications and other features. This is vendor-reported functionality, not an independent hardware test or native pairing replacement.
+- Apple WWDC21/22 and WatchKit documentation explicitly support an app connecting to a BLE peripheral and receiving characteristic updates in supported background circumstances. Independent watchOS apps can be installed from the Watch App Store when the device is configured and installation is available; availability on the existing unofficial pair is unverified. HealthKit requires explicit authorization per supported data type. Standard HTTPS/URLSession is an alternative; low-level networking has restrictions. WatchConnectivity is for paired iOS/watchOS apps, not a generic Android bridge.
+
+Decision: keep strict native companion objective BLOCKED_COMPATIBLE_AUTHORIZED_CHANNEL. No new strict-path APK justified. Optional separate public-SDK app-to-app proof of concept (Android peripheral + independent watchOS central, own application identity, explicit owner consent, synthetic counter/readback, background and restart tests) is technically grounded but relaxes the APK-only constraint. It does not replace native pairing or prove native services, and deployment on the current Watch is not yet demonstrated. No product implementation or installation performed in this review.
+
+Sources:
+- https://developer.android.com/reference/android/bluetooth/BluetoothSocketSettings.Builder
+- https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-62/out/en/host/logical-link-control-and-adaptation-protocol-specification.html
+- https://support.apple.com/en-au/guide/security/secc7d85209d/web
+- https://www.petsymposium.org/popets/2025/popets-2025-0121.pdf
+- https://www.merge.watch/terms_of_service.html
+- https://apps.apple.com/it/app/merge-watch-to-smartphone/id6755054765
+- https://developer.apple.com/videos/play/wwdc2021/10005/
+- https://developer.apple.com/videos/play/wwdc2022/10135/
+- https://developer.apple.com/documentation/watchkit/interacting-with-bluetooth-peripherals-during-background-app-refresh
+- https://developer.apple.com/documentation/watchos-apps/creating-independent-watchos-apps
+- https://developer.apple.com/documentation/Xcode/configuring-healthkit-access
+- https://developer.apple.com/documentation/watchos-apps/keeping-your-watchos-app-s-content-up-to-date
+- https://developer.apple.com/documentation/technotes/tn3135-low-level-networking-on-watchos
