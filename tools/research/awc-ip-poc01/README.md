@@ -26,3 +26,55 @@ RFC 3948 NAT-T framing and direct IKEv2 datagrams are separated; ESP classificat
 - NormalLinkPipeSession owns ERTM, a Bluetooth prelude, Class D/C IKE and the relay framing. The Wi-Fi-specific role, identity binding and session creation must be validated rather than replacing the prelude with synthetic values.
 - WatchWitch's UDPTransport delegates ESP to kernel xfrm; its NRLP-over-UDP implementation does not supply a complete ESP tunnel. Neither proves support for NAT-T on the present watch.
 - First positive integration acceptance: existing authenticated peer, fresh IP session, IDS About response, transport attribution and recovery. No rootless or fresh-pairing claim follows from these local tests.
+
+## POC-02 evidence hardening (report schema 2)
+
+The runner now requires F2 recovery before interpreting F1, and records the
+operator's explicit confirmation that the F1 refresh was actually performed.
+An unavailable refresh is inconclusive, not a negative protocol result.
+Positive IP candidates additionally require capture integrity, coverage,
+zero reported kernel drops, and frames attributed to the declared address
+pair, with a decoded IKE or ESP candidate. These are necessary but not
+sufficient to associate the application response with an authenticated IP SA.
+No capture flags means no IP attribution.
+
+Recovery and refresh are separate experimental controls. Do not interpret
+the F1 negative verdict as evidence that the Watch does not support Wi-Fi;
+it only describes the installed bridge under the measured conditions.
+The runner remains a rooted-reference diagnostic, not a stock Android test.
+
+## Rootless architecture decision record
+
+Source inspection at 5d88b93e:
+- NormalLinkIdsSessionBridge currently holds a concrete NormalLinkPipeSession.
+- NormalLinkPipeSession binds the Bluetooth prelude, ERTM, relay scheduling,
+  Class D/C sessions, and authenticated inner addressing.
+- NormalLinkIpTransport already invokes userspace IPv6 ESP crypto, but both
+  send and receive paths also depend on Bluetooth relay/ERTM types. Reuse of
+  cryptographic primitives does not establish wire-format compatibility on Wi-Fi.
+- IpsecUdpTransport is a standalone datagram/framing experiment only.
+
+Android's public IpSecManager exposes socket transport-mode transforms.
+Do not assume privileged tunnel interfaces or a shell xfrm invocation are
+available on a stock phone. Evaluate an app-owned UDP/userspace data path
+first *if* an owner-authorized native reference confirms the encapsulation.
+A VpnService is an optional routing architecture, not proof of ESP access
+or compatibility with the Apple peer.
+
+Next gates:
+1. F0/F1/F2 report from the existing reference pair; optional peer-scoped
+   capture only with independently confirmed addresses.
+2. Establish what an ordinary authenticated Wi-Fi link on the matching
+   watchOS version actually requires using owner-authorized reference
+   observations. No unprotected discovery injection, guessed endpoints,
+   synthetic pairing values, or production pairing changes.
+3. Define a transport-independent session contract from those observations;
+   verify it in local synthetic tests before enabling live transport.
+4. Demonstrate authenticated IP session, fresh NSS response attributable
+   to that session, and recovery on the reference phone.
+5. Repeat on stock Android with ordinary app permissions, no root or
+   privileged Bluetooth access. Initial pairing is a separate gate.
+
+References:
+- https://developer.android.com/reference/android/net/IpSecManager
+- https://www.petsymposium.org/popets/2025/popets-2025-0121.php
