@@ -151,11 +151,18 @@ def capture_finish(serial, capture, ip, mac, local_ip, local_mac, phase_covered,
 def verdict(baseline, wifi, recovery, isolation, capture):
     if not baseline.get('native_readback_observed'):
         return 'BLOCKED_NATIVE_BASELINE'
+    if not recovery.get('native_readback_observed'):
+        return 'INCONCLUSIVE_NATIVE_RECOVERY'
     if not isolation:
         return 'INCONCLUSIVE_WIFI_ISOLATION'
+    if not wifi.get('refresh_performed'):
+        return 'INCONCLUSIVE_WIFI_REFRESH_NOT_PERFORMED'
     if not wifi.get('native_readback_observed'):
         return 'NATIVE_READBACK_NOT_OBSERVED_WITH_BT_OFF'
-    if not capture or not capture.get('capture_covers_wifi_action') or capture.get('kernel_drop_count') != 0:
+    if (not capture or capture.get('capture_integrity') is not True
+            or not capture.get('capture_covers_wifi_action')
+            or capture.get('kernel_drop_count') != 0
+            or not capture.get('pair_frames')):
         return 'NATIVE_READBACK_OBSERVED_TRANSPORT_UNATTRIBUTED'
     if not (capture.get('ike_decoded') or capture.get('esp_decoded')):
         return 'NATIVE_READBACK_OBSERVED_TRANSPORT_UNATTRIBUTED'
@@ -173,12 +180,27 @@ class EvidenceTests(unittest.TestCase):
                       [REQUEST, 'NSS DIAGNOSTIC RX: type=6 correlated=false']):
             self.assertFalse(assess([], lines)['native_readback_observed'])
     def test_verdicts(self):
-        good, bad = {'native_readback_observed': True}, {'native_readback_observed': False}
-        self.assertEqual(verdict(bad, good, good, True, {}), 'BLOCKED_NATIVE_BASELINE')
-        self.assertEqual(verdict(good, good, good, False, {}), 'INCONCLUSIVE_WIFI_ISOLATION')
-        self.assertEqual(verdict(good, bad, good, True, {}), 'NATIVE_READBACK_NOT_OBSERVED_WITH_BT_OFF')
-        self.assertEqual(verdict(good, good, good, True, {}), 'NATIVE_READBACK_OBSERVED_TRANSPORT_UNATTRIBUTED')
-        self.assertEqual(verdict(good, good, good, True, {'capture_covers_wifi_action':True,'kernel_drop_count':0,'esp_decoded':1}), 'CANDIDATE_IP_NATIVE_READBACK_REQUIRES_SESSION_CORRELATION')
+        good = {'native_readback_observed': True, 'refresh_performed': True}
+        bad = {'native_readback_observed': False, 'refresh_performed': True}
+        cap = {'capture_integrity': True, 'capture_covers_wifi_action': True,
+               'kernel_drop_count': 0, 'pair_frames': 1, 'esp_decoded': 1}
+        cases = [
+            (bad, good, good, True, cap, 'BLOCKED_NATIVE_BASELINE'),
+            (good, good, bad, True, cap, 'INCONCLUSIVE_NATIVE_RECOVERY'),
+            (good, good, good, False, cap, 'INCONCLUSIVE_WIFI_ISOLATION'),
+            (good, {}, good, True, cap, 'INCONCLUSIVE_WIFI_REFRESH_NOT_PERFORMED'),
+            (good, bad, good, True, cap, 'NATIVE_READBACK_NOT_OBSERVED_WITH_BT_OFF'),
+            (good, good, good, True, {}, 'NATIVE_READBACK_OBSERVED_TRANSPORT_UNATTRIBUTED'),
+            (good, good, good, True, cap, 'CANDIDATE_IP_NATIVE_READBACK_REQUIRES_SESSION_CORRELATION'),
+        ]
+        for baseline, wifi, recovery, isolation, capture, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertEqual(verdict(baseline, wifi, recovery, isolation, capture), expected)
+        for key, value in [('capture_integrity', False), ('capture_covers_wifi_action', False),
+                           ('kernel_drop_count', 1), ('pair_frames', 0), ('esp_decoded', 0)]:
+            with self.subTest(key=key):
+                self.assertEqual(verdict(good, good, good, True, {**cap, key: value}),
+                                 'NATIVE_READBACK_OBSERVED_TRANSPORT_UNATTRIBUTED')
 
 
 def main():
@@ -196,7 +218,7 @@ def main():
         a.watch_ip = str(ipaddress.IPv4Address(a.watch_ip))
     if a.watch_mac and not re.fullmatch(r'[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}', a.watch_mac):
         p.error('invalid --watch-mac')
-    report = {'schema': 1, 'experiment': 'AWC-IP-POC-01', 'existing_bridge_only': True,
+    report = {'schema': 2, 'experiment': 'AWC-IP-POC-01', 'existing_bridge_only': True,
               'started_utc': dt.datetime.now(dt.timezone.utc).isoformat(), 'independently_verified': False}
     capture = None
     try:
@@ -223,8 +245,9 @@ def main():
             isolation = input('Confermi tutti questi stati? [s/N] ').strip().lower() in ('s','si','sì','y','yes')
             report['wifi_isolation_owner_confirmed'] = isolation
             before = snapshot(a.oneplus)  # exclude events before the operator confirmed isolation
-            input('Tocca Aggiorna nel Companion se disponibile, quindi premi Invio. ')
+            refresh = input('Tocca Aggiorna nel Companion. Confermi di averlo effettivamente premuto? [s/N] ').strip().lower() in ('s','si','sì','y','yes')
             report['wifi'] = poll(a.oneplus, before, a.seconds)
+            report['wifi']['refresh_performed'] = refresh
             print(json.dumps(report['wifi'], ensure_ascii=False), flush=True)
             if capture:
                 covered = capture[0].poll() is None and time.monotonic() - capture[2] < 70
