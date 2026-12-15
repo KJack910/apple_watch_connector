@@ -78,3 +78,51 @@ Next gates:
 References:
 - https://developer.android.com/reference/android/net/IpSecManager
 - https://www.petsymposium.org/popets/2025/popets-2025-0121.php
+
+## POC-03: journal continuity and the IDS seam (schema 3)
+
+The reference BridgeJournal rotates its log in place above 5 MiB and retains
+a 1 MiB tail. Filtered snapshots are now required to preserve the entire
+previous filtered prefix. A detectable discontinuity returns
+INCONCLUSIVE_JOURNAL_CONTINUITY, not a negative Wi-Fi result. This check is
+conservative, and cannot detect truncation that leaves the same filtered
+prefix (particularly an empty baseline). It does not prove exact UI-to-request
+correlation. Optional capture startup/analysis failures are reported separately
+and do not by themselves prevent the functional F2 recovery. A functional
+positive without valid capture remains transport-unattributed.
+
+Source audit at f550f594:
+- NormalLinkIdsSessionBridge.acceptDeliveredIp (around lines 651–717) already
+  handles delivered clear IPv6 and invokes the IDS coordinator; it is a useful
+  inbound seam, not a complete transport abstraction. Its delivered type,
+  output frames, non-IDS paths and outgoing replies still depend on NormalLink.
+- appendIdsOutput / drainDeferredIpv6Into (around lines 809–875) preserve
+  ordering on backpressure: sendIpv6 returning null means defer, not drop.
+  Preserve these semantics in any adapter.
+- pollLinkDirectorAnnouncements, native QUIC, internet relay and receiver-ready
+  operations have additional concrete NormalLink/ERTM dependencies. Do not
+  pretend that renaming acceptErtmFrame or changing the socket addresses them.
+- NormalLinkIpTransport.sendIpv6 first produces a complete protected IPv6
+  packet via encryptIpv6Transport, then applies NetworkRelay and ERTM. A
+  protected IPv6 packet is not a NAT-T ESP payload. Do not feed one directly
+  into IpsecUdpTransport as ESP_CANDIDATE.
+- OrdinaryClassDSession already exposes encryptIpv6Transport/decryptIpv6Transport
+  and encryptEsp/decryptEsp, guarded by requireReady. Their existence does not
+  determine the peer's Wi-Fi wire format or establish an authenticated Wi-Fi SA.
+
+Candidate extraction sequence (not implemented):
+1. Define independent delivered-packet, outbound result and lifecycle types;
+   keep transport-specific framing and scheduling outside the IDS coordinator.
+2. First adapt the existing Bluetooth implementation, preserving ordering,
+   ownership, teardown and packet routing. Require existing regression tests
+   plus a fake-backend test for FIFO under backpressure.
+3. Only after a matching owner-authorized native Wi-Fi reference is available,
+   implement a separate IP adapter using the observed session and framing
+   requirements. Do not substitute synthetic prelude or pairing values.
+4. Retain the G1–G7 evidence gates; do not infer fresh pairing from existing
+   authenticated-pair tests.
+
+Validation in this iteration: seven unittest methods for the copied
+assess/verdict excerpt passed locally; full runner, Android build, capture
+failure paths and hardware operation have not been executed in this iteration.
+No production or pairing files changed.
