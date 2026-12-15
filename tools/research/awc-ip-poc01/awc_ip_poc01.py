@@ -3,7 +3,6 @@
 No APK install, pairing change, keys, protocol injection, or raw-log export.
 """
 import argparse
-from collections import Counter
 import datetime as dt
 import hashlib
 import ipaddress
@@ -46,13 +45,13 @@ def snapshot(serial):
 
 
 def assess(before, after):
-    old = Counter(before)
+    # The journal rotates in place. A missing/reordered prefix means the
+    # phase boundary cannot be established from these filtered snapshots.
+    if after[:len(before)] != before:
+        return {'journal_continuity': False, 'native_readback_observed': False}
     requests = replies = down = 0
     battery = None
-    for line in after:
-        if old[line]:
-            old[line] -= 1
-            continue
+    for line in after[len(before):]:
         if REQUEST in line:
             requests += 1
         elif RESPONSE in line and requests:
@@ -62,7 +61,8 @@ def assess(before, after):
                 battery = int(m[1])
         elif DOWN in line:
             down += 1
-    return {'new_about_requests': requests, 'new_correlated_battery_responses': replies,
+    return {'journal_continuity': True,
+            'new_about_requests': requests, 'new_correlated_battery_responses': replies,
             'battery_percent': battery, 'disconnect_markers': down,
             'native_readback_observed': replies > 0}
 
@@ -71,7 +71,7 @@ def poll(serial, before, seconds):
     deadline = time.monotonic() + seconds
     while True:
         result = assess(before, snapshot(serial))
-        if result['native_readback_observed'] or time.monotonic() >= deadline:
+        if not result['journal_continuity'] or result['native_readback_observed'] or time.monotonic() >= deadline:
             return result
         time.sleep(1)
 
@@ -149,6 +149,8 @@ def capture_finish(serial, capture, ip, mac, local_ip, local_mac, phase_covered,
 
 
 def verdict(baseline, wifi, recovery, isolation, capture):
+    if any(p.get('journal_continuity') is False for p in (baseline, wifi, recovery)):
+        return 'INCONCLUSIVE_JOURNAL_CONTINUITY'
     if not baseline.get('native_readback_observed'):
         return 'BLOCKED_NATIVE_BASELINE'
     if not recovery.get('native_readback_observed'):
@@ -179,6 +181,24 @@ class EvidenceTests(unittest.TestCase):
         for lines in ([RESPONSE + ' batteryCapacityRaw=87'], [REQUEST, RESPONSE + ' batteryCapacityRaw=101'],
                       [REQUEST, 'NSS DIAGNOSTIC RX: type=6 correlated=false']):
             self.assertFalse(assess([], lines)['native_readback_observed'])
+    def test_journal_discontinuity(self):
+        old = [REQUEST, RESPONSE + ' batteryCapacityRaw=87']
+        for current in (old[1:], list(reversed(old)), [REQUEST], []):
+            result = assess(old, current)
+            self.assertFalse(result['journal_continuity'])
+            self.assertFalse(result['native_readback_observed'])
+
+    def test_duplicate_append_is_fresh(self):
+        old = [REQUEST, RESPONSE + ' batteryCapacityRaw=87']
+        self.assertTrue(assess(old, old + old)['native_readback_observed'])
+
+    def test_continuity_verdict(self):
+        good = {'native_readback_observed': True, 'refresh_performed': True}
+        for phase in range(3):
+            phases = [good.copy() for _ in range(3)]
+            phases[phase]['journal_continuity'] = False
+            self.assertEqual(verdict(*phases, True, None), 'INCONCLUSIVE_JOURNAL_CONTINUITY')
+
     def test_verdicts(self):
         good = {'native_readback_observed': True, 'refresh_performed': True}
         bad = {'native_readback_observed': False, 'refresh_performed': True}
@@ -218,7 +238,7 @@ def main():
         a.watch_ip = str(ipaddress.IPv4Address(a.watch_ip))
     if a.watch_mac and not re.fullmatch(r'[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}', a.watch_mac):
         p.error('invalid --watch-mac')
-    report = {'schema': 2, 'experiment': 'AWC-IP-POC-01', 'existing_bridge_only': True,
+    report = {'schema': 3, 'experiment': 'AWC-IP-POC-01', 'existing_bridge_only': True,
               'started_utc': dt.datetime.now(dt.timezone.utc).isoformat(), 'independently_verified': False}
     capture = None
     try:
@@ -227,7 +247,9 @@ def main():
         snapshot(a.oneplus)
         report['baseline'] = phase(a.oneplus, 'F0 BASELINE', 'Bluetooth Watch ON, pair originale attivo.', a.seconds)
         if not report['baseline']['native_readback_observed']:
-            report['verdict'] = 'BLOCKED_NATIVE_BASELINE'
+            report['verdict'] = ('INCONCLUSIVE_JOURNAL_CONTINUITY'
+                                 if not report['baseline']['journal_continuity']
+                                 else 'BLOCKED_NATIVE_BASELINE')
             return 2
         local_ip = local_mac = None
         if a.watch_ip or a.watch_mac:
@@ -239,7 +261,11 @@ def main():
                 local_mac = None
         input('\nF1 WIFI: premi Invio per iniziare la transizione. NON disattivare ancora Bluetooth. ')
         if a.watch_ip or a.watch_mac:
-            capture = capture_start(a.oneplus, a.watch_ip, a.watch_mac, 75)
+            try:
+                capture = capture_start(a.oneplus, a.watch_ip, a.watch_mac, 75)
+            except (RuntimeError, OSError, sp.SubprocessError) as exc:
+                report['capture_error_type'] = type(exc).__name__
+                print('Cattura IP non disponibile; proseguo con il solo test funzionale.', flush=True)
         try:
             print('Disattiva Bluetooth sul Watch, mantieni Wi-Fi connesso, spegni cellulare se presente.', flush=True)
             isolation = input('Confermi tutti questi stati? [s/N] ').strip().lower() in ('s','si','sì','y','yes')
@@ -251,9 +277,13 @@ def main():
             print(json.dumps(report['wifi'], ensure_ascii=False), flush=True)
             if capture:
                 covered = capture[0].poll() is None and time.monotonic() - capture[2] < 70
-                report['ip_capture'] = capture_finish(a.oneplus, capture, a.watch_ip, a.watch_mac,
-                                                      local_ip, local_mac, covered, 75)
-                capture = None
+                try:
+                    report['ip_capture'] = capture_finish(a.oneplus, capture, a.watch_ip, a.watch_mac,
+                                                          local_ip, local_mac, covered, 75)
+                    capture = None
+                except (RuntimeError, OSError, sp.SubprocessError, IndexError) as exc:
+                    report['capture_error_type'] = type(exc).__name__
+                    print('Cattura IP inconcludente; eseguo comunque il ripristino funzionale.', flush=True)
         finally:
             print('Riattiva Bluetooth sul Watch per ripristinare il collegamento originale.', flush=True)
         report['recovery'] = phase(a.oneplus, 'F2 RECOVERY', 'Bluetooth Watch ON, attendi riconnessione.', a.seconds)
